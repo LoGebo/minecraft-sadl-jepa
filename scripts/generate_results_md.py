@@ -57,6 +57,11 @@ def generate_results(root: Path) -> Path:
                 f"| `{rx}` | `{rz}` | `{s['tp_glitch_auroc']}` | `{s['tp_glitch_tpr_at_5pct']}` |"
             )
         lines.append("")
+        if (root / "data" / "fig1_batchnorm_lie_minecraft3d.png").exists():
+            lines += [
+                "![Eval-Mode BatchNorm Lie & Forward MSE in 3D Minecraft](data/fig1_batchnorm_lie_minecraft3d.png)",
+                "",
+            ]
     else:
         lines += [
             "## 2. Offline Ablation (`zju3dv/SADL`)",
