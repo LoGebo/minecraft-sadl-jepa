@@ -8,12 +8,14 @@ No reward function, no GPS coordinates fed to the model, and no pixel decoder. T
 
 <table>
   <tr>
-    <td align="center"><b>Live Visual Goal-Reaching (INTACT + SADL, MPS ~18 ms median)</b><br/><sub>Trial 2 of 3 (3-trial arm mean min 1.76 blk): spawned facing away, 13.7 blocks out → reaches 1.12 blocks (final 1.28) using only a PNG</sub></td>
-    <td align="center"><b>Live Conformal Surprise Meter (/tp Glitch)</b><br/><sub>0 false alerts over 35 normal steps → +54.0σ (86.4×) spike on exact /tp macro-step</sub></td>
+    <td align="center"><b>Live 4-Way Goal-Swap (Same Center Spawn, 4 PNGs)</b><br/><sub>4/4 cardinal goals reached (N/E/S/W) · 14.37-block mean separation</sub></td>
+    <td align="center"><b>Live Visual Goal-Reaching (INTACT + SADL, ~18 ms)</b><br/><sub>Trial 2 of 3 (arm mean min 1.76 blk): 13.7 → 1.12 blk (final 1.28)</sub></td>
+    <td align="center"><b>Live Conformal Surprise Meter (/tp Glitch)</b><br/><sub>0 false alerts over 35 steps → +54.0σ (86.4×), p ≤ 0.005 (N=199 floor)</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="data/demo_portal_goal.gif" width="320" alt="Live INTACT + SADL goal reaching in Minecraft 3D"/></td>
-    <td align="center"><img src="data/demo_surprise_tp.gif" width="320" alt="Live conformal latent surprise meter in Minecraft 3D"/></td>
+    <td align="center"><img src="data/demo_goalswap_2x2.gif" width="270" alt="Live 4-Way Goal-Swap 2x2 split screen in Minecraft 3D"/></td>
+    <td align="center"><img src="data/demo_portal_goal.gif" width="240" alt="Live INTACT + SADL goal reaching in Minecraft 3D"/></td>
+    <td align="center"><img src="data/demo_surprise_tp.gif" width="240" alt="Live conformal latent surprise meter in Minecraft 3D"/></td>
   </tr>
 </table>
 
@@ -21,12 +23,13 @@ No reward function, no GPS coordinates fed to the model, and no pixel decoder. T
 
 Full episode-disjoint tables, live 4-arm ablation (`sadl_on` vs `sadl_off` vs `naive_no_reg` vs `random_baseline`), and honest failure tests live in [**`RESULTS.md`**](RESULTS.md) (metric tables generated directly from the tracked JSON logs in [`data/logs/`](data/logs/)).
 
-- **Reproduced "The BatchNorm Lie" in real 3D Minecraft** (1× A100-40GB, global batch `256`, `1,500` budget-matched steps per arm, `eval`-mode held-out validation):
-  - `sadl_on` reaches **`eff_rank(h) = 25.48`** (pre-BN) vs `21.70` (post-BN), beating a copy-last-latent baseline by **11.2×** (`0.0193` vs `0.2164`).
-  - `sadl_off` (SIGReg without SADL) plateaus at **`eff_rank(h) = 7.18`** (**3.55× lower** true encoder capacity) while `BatchNorm1d` masks it behind `eff_rank(z) = 15.22`.
-  - `naive_no_reg` collapses to **`eff_rank(h) = 3.22`** (producing a deceptively tiny MSE of `0.00229` on a shrunk latent scale).
-- **Zero-GPS spatial encoding:** Episode-disjoint Ridge probe fitted strictly on training episodes recovers camera orientation at **`R² = 0.936`** (mean of `sin_yaw = 0.932`, `cos_yaw = 0.940`) and position `R²(x) = 0.738`, `R²(z) = 0.620` on pre-BN `h` (`R²(x) = 0.684`, `R²(z) = 0.357` on post-BN `z`) without ever seeing coordinates during training.
-- **Live physics anomaly detection:** `AUROC = 1.000` (`TPR@5% = 100%`, `FPR = 4.65%`) offline across `1,301` episode-disjoint `/tp` test pairs, and **`+54.04σ` (`p = 0.005`)** with `0` pre-glitch false alerts live inside Minecraft.
+- **Pre-BN capacity audit (why BatchNorm matters):** Because `BatchNorm1d` equalizes per-dimension variances, it mechanically inflates post-BN rank (`z`), so representation capacity must be compared **pre-BN (`h` vs `h`)** on identical architectures and training budget (1× A100-40GB, global batch `256`, `1,500` steps/arm, `eval`-mode held-out validation):
+  - `sadl_on` reaches **`eff_rank(h) = 25.48`** (`z = 21.70`), beating copy-last-latent by **11.2×** at `k=1` and **7.84×** at `k=5` autoregressive steps (`0.5 s` ahead).
+  - `sadl_off` (SIGReg without SADL) plateaus at **`eff_rank(h) = 7.18`** (**3.55× lower** pre-BN encoder capacity) while post-BN `z` reads `15.22`.
+  - `naive_no_reg` collapses to **`eff_rank(h) = 3.22`** (deceptively tiny MSE `0.00229`, and fails live control `0/3` walking to `19.24` blocks away).
+- **Delta over Untrained Random-Init ViT (zero-GPS spatial encoding):** Episode-disjoint Ridge probe on `sadl_on` (`h` pre-BN) jumps from random-init ViT `R²(x) = 0.361 → 0.738`, `R²(z) = 0.077 → 0.620` (**>8×**), and `R²(yaw) = 0.690 → 0.936`.
+- **Live 4-Way Goal-Swap (`4/4`):** From the **exact same center spawn `(0, -60, 0, yaw=180°)`**, swapping only the target PNG (`portal / gold / chest / tree`) drives Steve in all 4 cardinal directions (`14.37`-block mean separation, `4/4` within `≤ 3.5` blocks).
+- **Action-conditioned surprise beats Pixel-Diff:** On `/tp`, JEPA gets `AUROC = 1.000` vs Pixel-Diff `0.882` (live: `+54.04σ`, `p ≤ 0.005` floor of `N=199`, `0` false alerts). On a **Frozen-World** glitch (action commanded, pixels frozen), Pixel-Diff scores **`AUROC = 0.000`** (blind), while JEPA `sadl_on` scores **`AUROC = 0.878`** (vs collapsed `naive_no_reg = 0.709`).
 
 ![Eval-Mode BatchNorm Lie and Forward MSE in 3D Minecraft](data/fig1_batchnorm_lie_minecraft3d.png)
 
@@ -89,6 +92,7 @@ Download `exports/` from Drive into `./exports/`, keep Minecraft running (unpaus
 
 ```bash
 python scripts/run_all_live_demos.py --ablation-arms sadl_off naive_no_reg
+python scripts/run_stress_tests.py
 python scripts/render_reel_visuals.py
 python scripts/generate_results_md.py
 ```

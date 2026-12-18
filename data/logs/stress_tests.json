@@ -1,0 +1,156 @@
+{
+  "train_windows_sampled": 810,
+  "val_windows_sampled": 570,
+  "motion_windows_count": 538,
+  "untrained_random_vit_probe_r2": {
+    "x": 0.3607,
+    "z": 0.0768,
+    "sin_yaw": 0.7045,
+    "cos_yaw": 0.6752
+  },
+  "pixel_diff_baseline": {
+    "tp_auroc": 0.8817,
+    "frozen_world_auroc": 0.0
+  },
+  "arms": {
+    "sadl_on": {
+      "rollout_mse": {
+        "k=1": 0.01813,
+        "k=2": 0.03792,
+        "k=3": 0.06488,
+        "k=4": 0.09442,
+        "k=5": 0.12367
+      },
+      "copy_last_mse": {
+        "k=1": 0.19774,
+        "k=2": 0.48066,
+        "k=3": 0.70591,
+        "k=4": 0.85121,
+        "k=5": 0.97009
+      },
+      "k5_gain_vs_copy": 7.84,
+      "frozen_world_auroc": 0.8776
+    },
+    "sadl_off": {
+      "rollout_mse": {
+        "k=1": 0.01351,
+        "k=2": 0.03103,
+        "k=3": 0.05726,
+        "k=4": 0.08593,
+        "k=5": 0.11204
+      },
+      "copy_last_mse": {
+        "k=1": 0.18134,
+        "k=2": 0.47006,
+        "k=3": 0.71736,
+        "k=4": 0.88549,
+        "k=5": 1.0089
+      },
+      "k5_gain_vs_copy": 9.0,
+      "frozen_world_auroc": 0.8835
+    },
+    "naive_no_reg": {
+      "rollout_mse": {
+        "k=1": 0.00219,
+        "k=2": 0.00392,
+        "k=3": 0.00571,
+        "k=4": 0.0074,
+        "k=5": 0.00928
+      },
+      "copy_last_mse": {
+        "k=1": 0.01063,
+        "k=2": 0.02928,
+        "k=3": 0.05115,
+        "k=4": 0.06911,
+        "k=5": 0.07983
+      },
+      "k5_gain_vs_copy": 8.6,
+      "frozen_world_auroc": 0.709
+    }
+  },
+  "goal_swap_4way": {
+    "spawn_pose": [
+      0.0,
+      -60.0,
+      0.0,
+      180.0,
+      0.0
+    ],
+    "goals": {
+      "portal": {
+        "target_xz": [
+          0.0,
+          9.0
+        ],
+        "initial_dist_blocks": 9.0,
+        "min_dist_blocks": 2.551,
+        "final_dist_blocks": 2.819,
+        "final_xyz": [
+          -2.735,
+          -60.0,
+          9.685
+        ],
+        "initial_latent_l2": 21.214,
+        "final_latent_l2": 4.096,
+        "reached_within_3_5_blk": true,
+        "video_path": "outputs/live_goalswap_portal.mp4"
+      },
+      "gold": {
+        "target_xz": [
+          9.0,
+          0.0
+        ],
+        "initial_dist_blocks": 9.0,
+        "min_dist_blocks": 1.856,
+        "final_dist_blocks": 4.093,
+        "final_xyz": [
+          7.994,
+          -60.0,
+          -3.968
+        ],
+        "initial_latent_l2": 16.523,
+        "final_latent_l2": 16.599,
+        "reached_within_3_5_blk": true,
+        "video_path": "outputs/live_goalswap_gold.mp4"
+      },
+      "chest": {
+        "target_xz": [
+          0.0,
+          -7.5
+        ],
+        "initial_dist_blocks": 7.5,
+        "min_dist_blocks": 2.396,
+        "final_dist_blocks": 2.469,
+        "final_xyz": [
+          -2.3,
+          -60.0,
+          -8.399
+        ],
+        "initial_latent_l2": 14.68,
+        "final_latent_l2": 5.735,
+        "reached_within_3_5_blk": true,
+        "video_path": "outputs/live_goalswap_chest.mp4"
+      },
+      "tree": {
+        "target_xz": [
+          -9.0,
+          0.0
+        ],
+        "initial_dist_blocks": 9.0,
+        "min_dist_blocks": 2.777,
+        "final_dist_blocks": 5.632,
+        "final_xyz": [
+          -8.44,
+          -60.0,
+          -5.604
+        ],
+        "initial_latent_l2": 22.781,
+        "final_latent_l2": 10.956,
+        "reached_within_3_5_blk": true,
+        "video_path": "outputs/live_goalswap_tree.mp4"
+      }
+    },
+    "mean_pairwise_final_separation_blocks": 14.373,
+    "goals_reached_count": 4
+  }
+}

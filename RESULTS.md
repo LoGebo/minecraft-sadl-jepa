@@ -24,7 +24,7 @@ Metric tables below are generated directly from logged JSON artifacts (`scripts/
 
 ![Eval-Mode BatchNorm Lie & Forward MSE in 3D Minecraft](data/fig1_batchnorm_lie_minecraft3d.png)
 
-**Key offline takeaway:** Without SADL, `sadl_off` plateaus at `eff_rank(h) = 7.18` while `BatchNorm1d` masks it behind `eff_rank(z) = 15.22`. Turning SADL on raises true pre-BN encoder effective rank by **3.55× (`7.18 → 25.48`)** and beats the copy-last-latent baseline by **11.2×** (`0.0193` vs `0.21641`). Note honestly that inside a small static 30×30 arena, `sadl_off` still retains high linear-probe `R²` and `/tp` AUROC despite its compressed pre-BN representation; the unregularized `naive_no_reg` arm collapses to `eff_rank(h) = 3.22` (producing a deceptively tiny MSE of `0.00229` on a shrunk latent scale).
+**Key offline takeaway:** Because `BatchNorm1d` equalizes per-dimension variances, it mechanically raises eigenvalue entropy on `z`, which is why representation capacity must be audited **pre-BN (`h`)**. Comparing identical architectures pre-BN (`h` vs `h`), `sadl_off` plateaus at `eff_rank(h) = 7.18` (while post-BN `z` reads `15.22`), whereas turning SADL on raises pre-BN encoder effective rank by **3.55× (`7.18 → 25.48`)** and beats the copy-last-latent baseline by **11.2×** (`0.0193` vs `0.21641`). Note honestly that inside a small static 30×30 arena, `sadl_off` still retains high linear-probe `R²` and `/tp` AUROC despite its compressed pre-BN representation; the unregularized `naive_no_reg` arm collapses to `eff_rank(h) = 3.22` (producing a deceptively tiny MSE of `0.00229` on a shrunk latent scale).
 
 ## 3. Live In-Game Minecraft 3D Control (Apple Silicon MPS, `sadl_on` ~18 ms median / ~56 Hz)
 
@@ -46,9 +46,42 @@ Calibrated over `199` macro-steps across randomized normal-walking episodes (mul
 
 | Test | Normal Null Mean ± Std | Pre-Glitch False Alerts (`p ≤ 0.0075` & `≤ 0.01`) | Glitch-Frame Residual | Jump vs Mean | Live `z`-score | Empirical `p`-value |
 |---|---:|---:|---:|---:|---:|---:|
-| Live `/tp` jump (step `36`) | `0.0237 ± 0.0374` | **`0`** (`min p = 0.02`) | **`2.0451`** | **`86.4×`** | **`+54.04σ`** | **`0.0050`** |
+| Live `/tp` jump (step `36`) | `0.0237 ± 0.0374` | **`0`** (`min p = 0.02`) | **`2.0451`** | **`86.4×`** | **`+54.04σ`** | **`≤ 0.0050`** *(N=199 floor)* |
 
-## 5. Honest Limitations
+## 5. Anti-Refutation Stress Tests (Baselines, Multi-Step Rollouts & 4-Way Goal-Swap)
+
+Evaluated on `570` held-out validation windows (`538` active-motion windows for Frozen-World) to close the sharpest Reviewer-#2 objections:
+
+### 5.1 Delta Over Untrained Random-Init ViT (Episode-Disjoint Ridge Probe)
+
+| Feature Extractor | `R²(x)` | `R²(z)` | `R²(yaw)` (mean sin/cos) |
+|---|---:|---:|---:|
+| Untrained Random-Init ViT (same arch/seed) | `0.361` | `0.077` | `0.690` |
+| Trained `sadl_on` (`h` pre-BN) | **`0.738`** (`+0.377`) | **`0.620`** (`+0.543`) | **`0.936`** (`+0.246`) |
+
+### 5.2 Action-Conditioned Dynamics: JEPA vs. Pixel-Diff & Multi-Step Rollouts (`k = 1..5`)
+
+In the **Frozen-World** glitch, Steve commands forward/yaw motion while reality stays frozen (`frame_{t+1} = frame_t`). Raw pixel difference drops to `0.0` (**AUROC = `0.000`** — completely blind), whereas JEPA predicts motion from `a_t` and flags the violation:
+
+| Model / Baseline | `/tp` AUROC | Frozen-World AUROC | Rollout `k=1` | Rollout `k=3` | Rollout `k=5` | `k=5` Gain vs Copy-Last |
+|---|---:|---:|---:|---:|---:|---:|
+| Raw Pixel-Diff Baseline | `0.8817` | **`0.0000`** *(blind)* | — | — | — | — |
+| `sadl_on` | `1.0000` | **`0.8776`** | `0.01813` | `0.06488` | `0.12367` | **`7.84×`** |
+| `sadl_off` | `1.0000` | **`0.8835`** | `0.01351` | `0.05726` | `0.11204` | **`9.00×`** |
+| `naive_no_reg` | `0.9995` | **`0.7090`** | `0.00219` | `0.00571` | `0.00928` | **`8.60×`** |
+
+### 5.3 Live 4-Way Goal-Swap Control (Identical Center Spawn `(0, -60, 0, yaw=180°)`)
+
+Swapping **only the target PNG** from the exact same starting pose drives `sadl_on` in all 4 cardinal directions (`4/4` reached within `≤ 3.5` blocks; mean pairwise final-position separation = **`14.37` blocks**):
+
+| Goal PNG (Same Spawn) | Target `(x, z)` | Final `(x, z)` | Min Dist (blk) | Final Dist (blk) | Reached (`≤ 3.5` blk) |
+|---|---|---|---:|---:|---|
+| `goals/portal.png` | `(+0.0, +9.0)` | `(-2.73, +9.69)` | **`2.55`** | `2.82` | `YES` |
+| `goals/gold.png` | `(+9.0, +0.0)` | `(+7.99, -3.97)` | **`1.86`** | `4.09` | `YES` |
+| `goals/chest.png` | `(+0.0, -7.5)` | `(-2.30, -8.40)` | **`2.40`** | `2.47` | `YES` |
+| `goals/tree.png` | `(-9.0, +0.0)` | `(-8.44, -5.60)` | **`2.78`** | `5.63` | `YES` |
+
+## 6. Honest Limitations
 
 - **Static in-distribution arena:** All training trajectories come from a single 30×30 Superflat arena with fixed noon lighting and 6 landmarks. Policies and probes are valid inside this distribution, not open-world Minecraft survival.
 - **Global scene encoding vs. object tracking:** As shown directly in `gold_moved_antigps`, moving a landmark out-of-distribution breaks visual goal-reaching because the encoder anchors on global arena geometry.
