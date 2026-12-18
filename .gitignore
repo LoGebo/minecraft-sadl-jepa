@@ -1,0 +1,24 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Heavy local datasets, weights, external clones, and generated videos
+data/*.h5
+data/preview_*.png
+external/
+exports/
+outputs/
+mods-ready/
+
+# Gradle / Fabric build artifacts
+fabric-mod/.gradle/
+fabric-mod/build/
+fabric-mod/run/
+fabric-mod/out/
+
+# macOS
+.DS_Store

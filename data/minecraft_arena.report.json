@@ -1,0 +1,26 @@
+{
+  "path": "data/minecraft_arena.h5",
+  "num_episodes": 150,
+  "total_frames": 36150,
+  "min_ep_len": 241,
+  "max_ep_len": 241,
+  "img_size": 224,
+  "action_mean": [
+    0.6073,
+    -0.0002,
+    -0.1452,
+    0.001
+  ],
+  "action_std": [
+    0.3819,
+    0.2633,
+    5.5865,
+    0.8428
+  ],
+  "non_monotonic_episodes": 0,
+  "dropped_tick_gaps": 0,
+  "size_mb": 2084.54,
+  "elapsed_sec": 903.54,
+  "dropped_tick_warnings": 0,
+  "use_mock": false
+}
