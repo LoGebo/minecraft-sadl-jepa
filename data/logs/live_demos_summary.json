@@ -1,0 +1,379 @@
+{
+  "export_dir": "exports/sadl_on",
+  "y_ground": -60.0,
+  "use_mock": false,
+  "scenes": {
+    "portal_goal": {
+      "num_trials": 3,
+      "success_radius_blocks": 3.5,
+      "success_count": 3,
+      "mean_final_dist_blocks": 2.216,
+      "mean_min_dist_blocks": 1.76,
+      "trials": [
+        {
+          "mode": "goal",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            -4.0,
+            -60.0,
+            -4.0
+          ],
+          "final_xyz": [
+            -2.364,
+            -60.0,
+            10.592
+          ],
+          "initial_latent_error": 22.278409957885742,
+          "final_latent_error": 8.756063461303711,
+          "video_path": "outputs/live_portal_goal.mp4",
+          "initial_dist_blocks": 13.601,
+          "final_dist_blocks": 2.85,
+          "min_dist_blocks": 1.959,
+          "success": true
+        },
+        {
+          "mode": "goal",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            5.5,
+            -60.0,
+            -3.5
+          ],
+          "final_xyz": [
+            -1.072,
+            -60.0,
+            9.7
+          ],
+          "initial_latent_error": 17.340442657470703,
+          "final_latent_error": 2.3974437713623047,
+          "video_path": "outputs/live_portal_goal_t2.mp4",
+          "initial_dist_blocks": 13.656,
+          "final_dist_blocks": 1.28,
+          "min_dist_blocks": 1.122,
+          "success": true
+        },
+        {
+          "mode": "goal",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            -5.5,
+            -60.0,
+            2.5
+          ],
+          "final_xyz": [
+            -2.3,
+            -60.0,
+            10.028
+          ],
+          "initial_latent_error": 18.148401260375977,
+          "final_latent_error": 5.089043140411377,
+          "video_path": "outputs/live_portal_goal_t3.mp4",
+          "initial_dist_blocks": 8.515,
+          "final_dist_blocks": 2.519,
+          "min_dist_blocks": 2.198,
+          "success": true
+        }
+      ]
+    },
+    "portal_random_baseline": {
+      "num_trials": 3,
+      "success_radius_blocks": 3.5,
+      "success_count": 0,
+      "mean_final_dist_blocks": 8.995,
+      "mean_min_dist_blocks": 5.626,
+      "trials": [
+        {
+          "mode": "random_baseline",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            -4.0,
+            -60.0,
+            -4.0
+          ],
+          "final_xyz": [
+            -4.595,
+            -60.0,
+            1.398
+          ],
+          "initial_latent_error": 22.278409957885742,
+          "final_latent_error": 21.679033279418945,
+          "video_path": "outputs/live_portal_random_baseline.mp4",
+          "initial_dist_blocks": 13.601,
+          "final_dist_blocks": 8.883,
+          "min_dist_blocks": 4.675,
+          "success": false
+        },
+        {
+          "mode": "random_baseline",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            5.5,
+            -60.0,
+            -3.5
+          ],
+          "final_xyz": [
+            -5.029,
+            -60.0,
+            0.979
+          ],
+          "initial_latent_error": 17.355440139770508,
+          "final_latent_error": 19.3226318359375,
+          "video_path": "outputs/live_portal_random_baseline_t2.mp4",
+          "initial_dist_blocks": 13.656,
+          "final_dist_blocks": 9.467,
+          "min_dist_blocks": 3.854,
+          "success": false
+        },
+        {
+          "mode": "random_baseline",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            -5.5,
+            -60.0,
+            2.5
+          ],
+          "final_xyz": [
+            4.159,
+            -60.0,
+            1.431
+          ],
+          "initial_latent_error": 18.148447036743164,
+          "final_latent_error": 26.284273147583008,
+          "video_path": "outputs/live_portal_random_baseline_t3.mp4",
+          "initial_dist_blocks": 8.515,
+          "final_dist_blocks": 8.636,
+          "min_dist_blocks": 8.348,
+          "success": false
+        }
+      ]
+    },
+    "gold_goal": {
+      "mode": "goal",
+      "device": "mps",
+      "steps_executed": 210,
+      "start_xyz": [
+        -5.0,
+        -60.0,
+        4.0
+      ],
+      "final_xyz": [
+        7.555,
+        -60.0,
+        -5.713
+      ],
+      "initial_latent_error": 11.164963722229004,
+      "final_latent_error": 5.392266273498535,
+      "video_path": "outputs/live_gold_goal.mp4",
+      "initial_dist_blocks": 14.56,
+      "final_dist_blocks": 5.893,
+      "min_dist_blocks": 2.994
+    },
+    "gold_moved_antigps": {
+      "mode": "goal",
+      "device": "mps",
+      "steps_executed": 210,
+      "start_xyz": [
+        1.0,
+        -60.0,
+        2.0
+      ],
+      "final_xyz": [
+        4.208,
+        -60.0,
+        -4.74
+      ],
+      "initial_latent_error": 18.690895080566406,
+      "final_latent_error": 14.393841743469238,
+      "video_path": "outputs/live_gold_moved_antigps.mp4",
+      "initial_dist_blocks": 10.259,
+      "final_dist_blocks": 10.711,
+      "min_dist_blocks": 10.288,
+      "dist_to_old_gold_blocks": 6.74,
+      "dist_to_new_gold_blocks": 10.711
+    },
+    "surprise_tp": {
+      "device": "mps",
+      "null_mean": 0.023669,
+      "null_std": 0.03741,
+      "glitch_step": {
+        "step": 36,
+        "residual": 2.045143,
+        "z_score": 54.036,
+        "p_value": 0.005,
+        "is_glitch_step": true
+      },
+      "pre_glitch_min_p": 0.02,
+      "pre_glitch_false_alerts_p01": 0,
+      "video_path": "outputs/live_surprise_tp.mp4"
+    },
+    "surprise_wall": {
+      "device": "mps",
+      "null_mean": 0.019451,
+      "null_std": 0.02234,
+      "peak_post_wall_step": {
+        "step": 36,
+        "residual": 0.170321,
+        "z_score": 6.753,
+        "p_value": 0.005,
+        "is_glitch_step": true
+      },
+      "video_path": "outputs/live_surprise_wall.mp4"
+    },
+    "portal_goal_sadl_off": {
+      "num_trials": 3,
+      "success_radius_blocks": 3.5,
+      "success_count": 3,
+      "mean_final_dist_blocks": 2.018,
+      "mean_min_dist_blocks": 1.32,
+      "trials": [
+        {
+          "mode": "goal",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            -4.0,
+            -60.0,
+            -4.0
+          ],
+          "final_xyz": [
+            -1.426,
+            -60.0,
+            9.7
+          ],
+          "initial_latent_error": 28.364368438720703,
+          "final_latent_error": 14.88917350769043,
+          "video_path": "outputs/live_portal_sadl_off_t1.mp4",
+          "initial_dist_blocks": 13.601,
+          "final_dist_blocks": 1.588,
+          "min_dist_blocks": 1.498,
+          "success": true
+        },
+        {
+          "mode": "goal",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            5.5,
+            -60.0,
+            -3.5
+          ],
+          "final_xyz": [
+            3.184,
+            -60.0,
+            8.991
+          ],
+          "initial_latent_error": 20.76922607421875,
+          "final_latent_error": 4.330138683319092,
+          "video_path": "outputs/live_portal_sadl_off_t2.mp4",
+          "initial_dist_blocks": 13.656,
+          "final_dist_blocks": 3.184,
+          "min_dist_blocks": 1.868,
+          "success": true
+        },
+        {
+          "mode": "goal",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            -5.5,
+            -60.0,
+            2.5
+          ],
+          "final_xyz": [
+            -1.074,
+            -60.0,
+            9.7
+          ],
+          "initial_latent_error": 22.053503036499023,
+          "final_latent_error": 14.553302764892578,
+          "video_path": "outputs/live_portal_sadl_off_t3.mp4",
+          "initial_dist_blocks": 8.515,
+          "final_dist_blocks": 1.282,
+          "min_dist_blocks": 0.593,
+          "success": true
+        }
+      ]
+    },
+    "portal_goal_naive_no_reg": {
+      "num_trials": 3,
+      "success_radius_blocks": 3.5,
+      "success_count": 0,
+      "mean_final_dist_blocks": 19.238,
+      "mean_min_dist_blocks": 11.975,
+      "trials": [
+        {
+          "mode": "goal",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            -4.0,
+            -60.0,
+            -4.0
+          ],
+          "final_xyz": [
+            -0.238,
+            -60.0,
+            -7.7
+          ],
+          "initial_latent_error": 3.8449273109436035,
+          "final_latent_error": 3.660139560699463,
+          "video_path": "outputs/live_portal_naive_no_reg_t1.mp4",
+          "initial_dist_blocks": 13.601,
+          "final_dist_blocks": 16.702,
+          "min_dist_blocks": 13.652,
+          "success": false
+        },
+        {
+          "mode": "goal",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            5.5,
+            -60.0,
+            -3.5
+          ],
+          "final_xyz": [
+            4.238,
+            -60.0,
+            -11.801
+          ],
+          "initial_latent_error": 5.20913553237915,
+          "final_latent_error": 3.7632131576538086,
+          "video_path": "outputs/live_portal_naive_no_reg_t2.mp4",
+          "initial_dist_blocks": 13.656,
+          "final_dist_blocks": 21.229,
+          "min_dist_blocks": 13.697,
+          "success": false
+        },
+        {
+          "mode": "goal",
+          "device": "mps",
+          "steps_executed": 210,
+          "start_xyz": [
+            -5.5,
+            -60.0,
+            2.5
+          ],
+          "final_xyz": [
+            -10.884,
+            -60.0,
+            -7.519
+          ],
+          "initial_latent_error": 5.674437522888184,
+          "final_latent_error": 4.375861167907715,
+          "video_path": "outputs/live_portal_naive_no_reg_t3.mp4",
+          "initial_dist_blocks": 8.515,
+          "final_dist_blocks": 19.783,
+          "min_dist_blocks": 8.576,
+          "success": false
+        }
+      ]
+    }
+  }
+}

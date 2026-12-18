@@ -21,7 +21,7 @@ import asyncio
 import json
 import math
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -63,6 +63,7 @@ async def run_suite(
     sadl_repo: Path,
     uri: str,
     scenes: List[str],
+    ablation_arms: Optional[List[str]] = None,
     use_mock: bool = False,
 ) -> Dict[str, Any]:
     bounds = load_arena_bounds(Path("data/arena_meta.json"))
@@ -142,6 +143,44 @@ async def run_suite(
             row["success"] = bool(row.get("min_dist_blocks", 999.0) <= success_radius)
             trials.append(row)
         results["scenes"]["portal_random_baseline"] = {
+            "num_trials": len(trials),
+            "success_radius_blocks": success_radius,
+            "success_count": sum(1 for t in trials if t["success"]),
+            "mean_final_dist_blocks": round(float(np.mean([t["final_dist_blocks"] for t in trials])), 3),
+            "mean_min_dist_blocks": round(float(np.mean([t["min_dist_blocks"] for t in trials])), 3),
+            "trials": trials,
+        }
+
+    # Optional extra ablation arms (e.g. `sadl_off`, `naive_no_reg`) on the exact same 3 Portal spawns
+    for arm_name in (ablation_arms or []):
+        arm_dir = export_dir.parent / arm_name
+        if not arm_dir.exists():
+            print(f"[demo] Skipping ablation arm {arm_name}: {arm_dir} not found")
+            continue
+        trials = []
+        for t_idx, sp in enumerate(portal_spawns):
+            print(f"\n[demo] Running portal_goal_{arm_name} trial {t_idx + 1}/3...")
+            mp4 = out_dir / f"live_portal_{arm_name}_t{t_idx + 1}.mp4"
+            res = await run_live_goal_demo(
+                export_dir=arm_dir,
+                sadl_repo_dir=sadl_repo,
+                goal_image_path=Path("goals/portal.png"),
+                output_mp4=mp4,
+                uri=uri,
+                max_chunks=35,
+                horizon=5,
+                execute_steps_per_replan=3,
+                use_mock=use_mock,
+                bounds=bounds,
+                start_pose=sp,
+                target_xz=(0.0, 9.0),
+                random_baseline=False,
+                seed=7 + t_idx,
+            )
+            row = {k: v for k, v in res.items() if k != "logs"}
+            row["success"] = bool(row.get("min_dist_blocks", 999.0) <= success_radius)
+            trials.append(row)
+        results["scenes"][f"portal_goal_{arm_name}"] = {
             "num_trials": len(trials),
             "success_radius_blocks": success_radius,
             "success_count": sum(1 for t in trials if t["success"]),
@@ -288,6 +327,7 @@ def main() -> None:
     parser.add_argument("--sadl-repo", default="external/SADL")
     parser.add_argument("--uri", default="ws://127.0.0.1:8765")
     parser.add_argument("--scenes", nargs="+", default=all_scenes, choices=all_scenes)
+    parser.add_argument("--ablation-arms", nargs="*", default=[], help="Extra arms to benchmark on Portal spawns (e.g. sadl_off naive_no_reg)")
     parser.add_argument("--mock", action="store_true")
     args = parser.parse_args()
 
@@ -297,6 +337,7 @@ def main() -> None:
             sadl_repo=Path(args.sadl_repo),
             uri=args.uri,
             scenes=args.scenes,
+            ablation_arms=args.ablation_arms,
             use_mock=args.mock,
         )
     )

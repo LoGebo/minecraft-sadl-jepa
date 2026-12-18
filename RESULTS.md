@@ -1,89 +1,56 @@
-# Verified Experiment Results
+# Experimental Report: Official `zju3dv/SADL` in Real 3D Minecraft
 
-Every number on this page is generated directly from logged JSON outputs (`scripts/generate_results_md.py`). Nothing is hand-edited or extrapolated.
+Metric tables below are generated directly from logged JSON artifacts (`scripts/generate_results_md.py`); setup and provenance notes match the audited dataset and pinned codebase.
 
-## 1. Real 3D Minecraft Dataset (`data/minecraft_arena.h5`)
+## 1. Setup & Data Provenance
 
-- **Episodes:** `150` (`241` frames each, 20 TPS tick-locked, collected in 2 sessions: ep 0–75 + resumed ep 76–149)
-- **Total RGB frames:** `36,150` at `224x224` (captured in `WorldRenderEvents.END` before HUD draw)
-- **Sync & provenance audit:** `non_monotonic_episodes = 0`, `dropped_tick_gaps = 0`, `goals/*.png` exact matches in H5 = `0/4`; 13 of 36,000 transitions (`0.036%`, ep 7/94/95) had `|dyaw - Δyaw| > 0.05°` from brief macOS pointer focus jitter
-- **File size & SHA256:** `2084.54 MB` · `a429fd68aaa44d0db11116d5b6264b7056ae1f4e61692722f8a214bc0271adee`
-- **Pinned `zju3dv/SADL` SHA:** `dc19e23622091251d84ce31cf69b6f8c9e5c493c`
+- **World model codebase:** Official [`zju3dv/SADL`](https://github.com/zju3dv/SADL) pinned at commit `dc19e23622091251d84ce31cf69b6f8c9e5c493c` (`20,938,008` parameters: 12-layer ViT encoder `d=192`, BatchNorm1d MLP projector, 6-layer `ARPredictor`, `IntentActionActor`).
+- **Dataset (`data/minecraft_arena.h5`):** `150` episodes × `241` frames = **`36,150` real 3D RGB frames** (`224×224`, captured in `WorldRenderEvents.END` before HUD draw) from Minecraft Java 1.21.1 (`y = -60` Superflat 30×30 arena).
+- **Integrity & provenance audit:** `non_monotonic_episodes = 0`, `dropped_tick_gaps = 0`, exact matches of `goals/*.png` inside training/validation HDF5 = `0/4`. Collected across two sessions (episodes 0–75 + resumed 76–149); `19 / 36,000` transitions (`0.053%`, episodes 7/94/95) showed `|dyaw - Δyaw| > 0.05°` (`13 / 36,000` or `0.036%` exceeding `0.5°`) from brief macOS pointer focus jitter.
+- **Dataset size & SHA256:** `2084.54 MiB` (`2.04 GiB` LZF on disk, `5.07 GiB` uncompressed `uint8`) · `a429fd68aaa44d0db11116d5b6264b7056ae1f4e61692722f8a214bc0271adee`.
+- **Training budget (matched across all 3 arms):** 1× NVIDIA A100-SXM4-40GB, `BF16` with FlashAttention-2, global batch `256` (`2,048` BatchNorm rows/step), `1,500` steps, seed `3072`, `SIGReg = 0.02`, `SADL = 0.01`, strict episode split (`135 train / 15 val` → `30,510 train / 3,390 val` windows).
 
-## 2. Offline Ablation on Held-Out Validation Episodes (`zju3dv/SADL`)
+## 2. Offline 3-Arm Ablation (Zero Episode Leakage)
 
-| Arm | Eff. Rank `h` (pre-BN) | Eff. Rank `z` (post-BN) | Rollout MSE (k=1) | Copy-Last Baseline MSE | Probe `R²(x)` (`z` / `h`) | Probe `R²(z)` (`z` / `h`) | `/tp` Glitch AUROC | TPR @ 5% FPR |
+- **Effective rank (`h` pre-BN vs `z` post-BN):** measured under `model.eval()` (running BN stats, dropout off) over all `3,390` held-out validation windows.
+- **Linear probes (`R²`):** Ridge regression fitted strictly on training episodes and evaluated on all `15` held-out validation episodes (zero window overlap).
+- **`/tp` glitch AUROC & FPR@5%:** 95th-percentile threshold calibrated on `7` validation episodes and tested on the disjoint `8` remaining validation episodes (`1,301` far `> 4`-block pairs, tie-corrected Mann-Whitney AUROC).
+
+| Arm | Eff. Rank `h` (pre-BN) | Eff. Rank `z` (post-BN) | Rollout MSE (`k=1`) | Copy-Last Baseline | Probe `h` pre-BN `R²(x / z / yaw)` | Probe `z` post-BN `R²(x / z / yaw)` | `/tp` AUROC | TPR / FPR @ 5% |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `sadl_on` | `25.48` | `21.7` | `0.0193` | `0.21641` | `0.684 / 0.738` | `0.357 / 0.620` | `1.0` | `1.0` |
-| `sadl_off` | `7.18` | `15.22` | `0.01417` | `0.19836` | `0.719 / 0.796` | `0.698 / 0.604` | `1.0` | `1.0` |
-| `naive_no_reg` | `3.22` | `4.66` | `0.00229` | `0.01133` | `0.665 / 0.670` | `0.550 / 0.423` | `0.9995` | `0.9977` |
+| `sadl_on` | **`25.48`** | `21.7` | `0.0193` | `0.21641` | `0.738` / `0.620` / `0.936` | `0.684` / `0.357` / `0.924` | `1.0` | `100.00%` / `4.65%` |
+| `sadl_off` | **`7.18`** | `15.22` | `0.01417` | `0.19836` | `0.796` / `0.604` / `0.935` | `0.719` / `0.698` / `0.928` | `1.0` | `100.00%` / `5.03%` |
+| `naive_no_reg` | **`3.22`** | `4.66` | `0.00229` | `0.01133` | `0.670` / `0.423` / `0.903` | `0.665` / `0.550` / `0.899` | `0.9995` | `99.77%` / `6.14%` |
 
 ![Eval-Mode BatchNorm Lie & Forward MSE in 3D Minecraft](data/fig1_batchnorm_lie_minecraft3d.png)
 
-## 3. Live In-Game Minecraft 3D Evaluations (Apple Silicon MPS)
+**Key offline takeaway:** Without SADL, `sadl_off` plateaus at `eff_rank(h) = 7.18` while `BatchNorm1d` masks it behind `eff_rank(z) = 15.22`. Turning SADL on raises true pre-BN encoder effective rank by **3.55× (`7.18 → 25.48`)** and beats the copy-last-latent baseline by **11.2×** (`0.0193` vs `0.21641`). Note honestly that inside a small static 30×30 arena, `sadl_off` still retains high linear-probe `R²` and `/tp` AUROC despite its compressed pre-BN representation; the unregularized `naive_no_reg` arm collapses to `eff_rank(h) = 3.22` (producing a deceptively tiny MSE of `0.00229` on a shrunk latent scale).
 
-### `portal_goal`
-- `num_trials`: `3`
-- `success_radius_blocks`: `3.5`
-- `success_count`: `3`
-- `mean_final_dist_blocks`: `2.216`
-- `mean_min_dist_blocks`: `1.76`
-- `trials`: `[{'mode': 'goal', 'device': 'mps', 'steps_executed': 210, 'start_xyz': [-4.0, -60.0, -4.0], 'final_xyz': [-2.364, -60.0, 10.592], 'initial_latent_error': 22.278409957885742, 'final_latent_error': 8.756063461303711, 'video_path': 'outputs/live_portal_goal.mp4', 'initial_dist_blocks': 13.601, 'final_dist_blocks': 2.85, 'min_dist_blocks': 1.959, 'success': True}, {'mode': 'goal', 'device': 'mps', 'steps_executed': 210, 'start_xyz': [5.5, -60.0, -3.5], 'final_xyz': [-1.072, -60.0, 9.7], 'initial_latent_error': 17.340442657470703, 'final_latent_error': 2.3974437713623047, 'video_path': 'outputs/live_portal_goal_t2.mp4', 'initial_dist_blocks': 13.656, 'final_dist_blocks': 1.28, 'min_dist_blocks': 1.122, 'success': True}, {'mode': 'goal', 'device': 'mps', 'steps_executed': 210, 'start_xyz': [-5.5, -60.0, 2.5], 'final_xyz': [-2.3, -60.0, 10.028], 'initial_latent_error': 18.148401260375977, 'final_latent_error': 5.089043140411377, 'video_path': 'outputs/live_portal_goal_t3.mp4', 'initial_dist_blocks': 8.515, 'final_dist_blocks': 2.519, 'min_dist_blocks': 2.198, 'success': True}]`
+## 3. Live In-Game Minecraft 3D Control (Apple Silicon MPS, `sadl_on` ~18 ms median / ~56 Hz)
 
-### `portal_random_baseline`
-- `num_trials`: `3`
-- `success_radius_blocks`: `3.5`
-- `success_count`: `0`
-- `mean_final_dist_blocks`: `8.995`
-- `mean_min_dist_blocks`: `5.626`
-- `trials`: `[{'mode': 'random_baseline', 'device': 'mps', 'steps_executed': 210, 'start_xyz': [-4.0, -60.0, -4.0], 'final_xyz': [-4.595, -60.0, 1.398], 'initial_latent_error': 22.278409957885742, 'final_latent_error': 21.679033279418945, 'video_path': 'outputs/live_portal_random_baseline.mp4', 'initial_dist_blocks': 13.601, 'final_dist_blocks': 8.883, 'min_dist_blocks': 4.675, 'success': False}, {'mode': 'random_baseline', 'device': 'mps', 'steps_executed': 210, 'start_xyz': [5.5, -60.0, -3.5], 'final_xyz': [-5.029, -60.0, 0.979], 'initial_latent_error': 17.355440139770508, 'final_latent_error': 19.3226318359375, 'video_path': 'outputs/live_portal_random_baseline_t2.mp4', 'initial_dist_blocks': 13.656, 'final_dist_blocks': 9.467, 'min_dist_blocks': 3.854, 'success': False}, {'mode': 'random_baseline', 'device': 'mps', 'steps_executed': 210, 'start_xyz': [-5.5, -60.0, 2.5], 'final_xyz': [4.159, -60.0, 1.431], 'initial_latent_error': 18.148447036743164, 'final_latent_error': 26.284273147583008, 'video_path': 'outputs/live_portal_random_baseline_t3.mp4', 'initial_dist_blocks': 8.515, 'final_dist_blocks': 8.636, 'min_dist_blocks': 8.348, 'success': False}]`
+Each arm is spawned at the **exact same 3 starting poses facing away from the Nether Portal** (`13.60`, `13.66`, and `8.52` blocks away), given only `goals/portal.png` (no GPS, no reward function), and executed for `210` ticks (`35` replan chunks). Success criterion: reach within `≤ 3.5` blocks of the portal.
 
-### `gold_goal`
-- `mode`: `goal`
-- `device`: `mps`
-- `steps_executed`: `210`
-- `start_xyz`: `[-5.0, -60.0, 4.0]`
-- `final_xyz`: `[7.555, -60.0, -5.713]`
-- `initial_latent_error`: `11.164963722229004`
-- `final_latent_error`: `5.392266273498535`
-- `video_path`: `outputs/live_gold_goal.mp4`
-- `initial_dist_blocks`: `14.56`
-- `final_dist_blocks`: `5.893`
-- `min_dist_blocks`: `2.994`
+| Controller (Live in Minecraft 1.21.1) | Success Rate (`≤ 3.5` blk) | Mean Min Dist (blk) | Mean Final Dist (blk) | Trial Min Distances (blk) |
+|---|---:|---:|---:|---|
+| `sadl_on` (INTACT + SADL) | **`3/3`** | `1.76` | `2.22` | `1.96`, `1.12`, `2.20` |
+| `sadl_off` (INTACT + SIGReg) | **`3/3`** | `1.32` | `2.02` | `1.50`, `1.87`, `0.59` |
+| `naive_no_reg` (INTACT, No Reg) | **`0/3`** | `11.97` | `19.24` | `13.65`, `13.70`, `8.58` |
+| `random_baseline` (Smooth Explorer) | **`0/3`** | `5.63` | `9.00` | `4.67`, `3.85`, `8.35` |
 
-### `gold_moved_antigps`
-- `mode`: `goal`
-- `device`: `mps`
-- `steps_executed`: `210`
-- `start_xyz`: `[1.0, -60.0, 2.0]`
-- `final_xyz`: `[4.208, -60.0, -4.74]`
-- `initial_latent_error`: `18.690895080566406`
-- `final_latent_error`: `14.393841743469238`
-- `video_path`: `outputs/live_gold_moved_antigps.mp4`
-- `initial_dist_blocks`: `10.259`
-- `final_dist_blocks`: `10.711`
-- `min_dist_blocks`: `10.288`
-- `dist_to_old_gold_blocks`: `6.74`
-- `dist_to_new_gold_blocks`: `10.711`
+- **Secondary landmark (`goals/gold.png`, `sadl_on`):** started `14.56` blocks away facing away → reached **`2.99` blocks** (latent L2 `11.16 → 5.39`).
+- **Out-of-distribution moved-landmark stress test (`gold_moved_antigps`):** after relocating the Gold Tower live to an unseen quadrant, `sadl_on` navigated closer to the **original** East quadrant (`6.74` blocks from old vs `10.71` from new). This confirms the encoder relies on global static-arena layout rather than object-centric OOD tracking.
 
-### `surprise_tp`
-- `device`: `mps`
-- `null_mean`: `0.023669`
-- `null_std`: `0.03741`
-- `glitch_step`: `{'step': 36, 'residual': 2.045143, 'z_score': 54.036, 'p_value': 0.005, 'is_glitch_step': True}`
-- `pre_glitch_min_p`: `0.02`
-- `pre_glitch_false_alerts_p01`: `0`
-- `video_path`: `outputs/live_surprise_tp.mp4`
+## 4. Live Conformal-Calibrated Physics Surprise Meter (`sadl_on`, MPS)
 
-### `surprise_wall`
-- `device`: `mps`
-- `null_mean`: `0.019451`
-- `null_std`: `0.02234`
-- `peak_post_wall_step`: `{'step': 36, 'residual': 0.170321, 'z_score': 6.753, 'p_value': 0.005, 'is_glitch_step': True}`
-- `video_path`: `outputs/live_surprise_wall.mp4`
+Calibrated over `199` macro-steps across randomized normal-walking episodes (multi-episode exchangeable null distribution, empirical conformal alert threshold `p ≤ 0.0075` due to finite `N = 199` granularity), then tested live with zero prior exposure to glitches:
 
-## 4. Honest Limitations
+| Test | Normal Null Mean ± Std | Pre-Glitch False Alerts (`p ≤ 0.0075` & `≤ 0.01`) | Glitch-Frame Residual | Jump vs Mean | Live `z`-score | Empirical `p`-value |
+|---|---:|---:|---:|---:|---:|---:|
+| Live `/tp` jump (step `36`) | `0.0237 ± 0.0374` | **`0`** (`min p = 0.02`) | **`2.0451`** | **`86.4×`** | **`+54.04σ`** | **`0.0050`** |
 
-- **In-distribution arena:** Training data comes from a single 30x30 Superflat arena with fixed noon lighting and 6 landmarks. Policies and latent probes are valid inside this visual distribution, not open-world Minecraft survival.
-- **What surprise measures:** The live surprise meter tracks conformal-calibrated latent prediction residual `||predict(z_hist, a_hist) - z_{t+1}||^2 / d`. It flags transitions that violate the learned visual-action dynamics, not human symbolic physics.
-- **Short-horizon control:** INTACT plans over a 5-macro-step horizon (10 ticks) without an external pathfinder or inventory controller; it navigates toward visible landmarks, not multi-stage crafting or block building.
+## 5. Honest Limitations
+
+- **Static in-distribution arena:** All training trajectories come from a single 30×30 Superflat arena with fixed noon lighting and 6 landmarks. Policies and probes are valid inside this distribution, not open-world Minecraft survival.
+- **Global scene encoding vs. object tracking:** As shown directly in `gold_moved_antigps`, moving a landmark out-of-distribution breaks visual goal-reaching because the encoder anchors on global arena geometry.
+- **What surprise measures:** The live meter quantifies conformal-calibrated latent prediction error `||predict(z_hist, a_hist) - z_{t+1}||^2 / d` — deviations from learned visual-action dynamics, not human symbolic physical reasoning.
+- **Short-horizon continuous control:** INTACT plans over a 5-macro-step horizon (10 ticks) without an inventory system, pathfinder, or block-building policy.

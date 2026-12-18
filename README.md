@@ -1,33 +1,47 @@
 # minecraft-sadl-jepa
 
-Training and running the official [`zju3dv/SADL`](https://github.com/zju3dv/SADL) world model (`LeWM + SADL + INTACT`, [arXiv:2611.21596](https://arxiv.org/abs/2611.21596), built on [LeWM](https://arxiv.org/abs/2603.19312)) live inside **Minecraft Java Edition 1.21.1**.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/LoGebo/minecraft-sadl-jepa/blob/main/notebooks/Minecraft_3D_SADL_Colab_A100.ipynb)
 
-No reward function, no GPS coordinates fed to the model, and no pixel decoder. The encoder sees 224×224 first-person RGB frames straight off Minecraft's framebuffer (before HUD rendering) and predicts next states in latent space given continuous 4D actions `[forward, strafe, dyaw, dpitch]`.
+End-to-end training and real-time in-game control of the official [`zju3dv/SADL`](https://github.com/zju3dv/SADL) world model (`LeWM + SADL + INTACT`, [arXiv:2611.21596](https://arxiv.org/abs/2611.21596), built on [LeWM](https://arxiv.org/abs/2603.19312)) inside **Minecraft Java Edition 1.21.1**.
 
-## What this repo actually contains
+No reward function, no GPS coordinates fed to the model, and no pixel decoder. The 20.9M-parameter model sees 224×224 first-person RGB frames from Minecraft's framebuffer (pre-HUD) and predicts next states in latent space given continuous 4D actions `[forward, strafe, dyaw, dpitch]`, then runs live on Apple Silicon MPS at **~18 ms median (~56 Hz)** for `sadl_on`.
 
-- [`fabric-mod/`](fabric-mod/) — Self-contained Fabric 1.21.1 client mod (`mc-jepa-bridge`) that exposes a local WebSocket (`ws://127.0.0.1:8765`), captures clean 224×224 frames in `WorldRenderEvents.END` (before HUD draw), and executes exactly one tick per RPC step.
-- [`src/mc_sadl_jepa/`](src/mc_sadl_jepa/) — Crash-safe per-episode HDF5 collector (`collect.py`), exact `stable_worldmodel` / `zju3dv/SADL` windowed dataset with `boundary_aware_raw_zero_left_pad_v1` (`hdf5_dataset.py`), diagnostics (`diagnostics.py`), and the local Apple Silicon MPS / CUDA live controller + conformal surprise HUD (`live_demo.py`).
-- [`notebooks/Minecraft_3D_SADL_Colab_A100.ipynb`](notebooks/Minecraft_3D_SADL_Colab_A100.ipynb) — Single-GPU Colab notebook that clones official `zju3dv/SADL` unmodified, trains three arms on the same held-out episode split (`sadl_on`, `sadl_off`, `naive_no_reg`), evaluates effective rank (`h` pre-BN vs `z` post-BN), rollout MSE against a copy-last-latent baseline, linear probes for `(x, z, yaw)`, and `/tp` anomaly AUROC, then exports lightweight checkpoints (`~80 MB`) for local live inference.
-- [`scripts/`](scripts/) — Arena builder (`build_arena_and_collect.py`), live demo suite (`run_all_live_demos.py`), dark-mode animation renderer (`render_reel_visuals.py`), and log-driven `RESULTS.md` generator (`generate_results_md.py`).
-- [`RESULTS.md`](RESULTS.md) — Auto-generated strictly from logged JSON outputs (`data/minecraft_arena.report.json`, `exports/all_arms_summary.json`, `outputs/live_demos_summary.json`).
+<table>
+  <tr>
+    <td align="center"><b>Live Visual Goal-Reaching (INTACT + SADL, MPS ~18 ms median)</b><br/><sub>Trial 2 of 3 (3-trial arm mean min 1.76 blk): spawned facing away, 13.7 blocks out → reaches 1.12 blocks (final 1.28) using only a PNG</sub></td>
+    <td align="center"><b>Live Conformal Surprise Meter (/tp Glitch)</b><br/><sub>0 false alerts over 35 normal steps → +54.0σ (86.4×) spike on exact /tp macro-step</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="data/demo_portal_goal.gif" width="320" alt="Live INTACT + SADL goal reaching in Minecraft 3D"/></td>
+    <td align="center"><img src="data/demo_surprise_tp.gif" width="320" alt="Live conformal latent surprise meter in Minecraft 3D"/></td>
+  </tr>
+</table>
 
-## Pipeline overview
+## Headline Verified Findings
 
-```text
-Minecraft Java 1.21.1 + mc-jepa-bridge (ws://127.0.0.1:8765)
-   │  224x224 RGB (pre-HUD) + raw [forward, strafe, dyaw, dpitch] (1 tick/step)
-   ▼
-data/minecraft_arena.h5 (150 episodes, 36,150 frames, 0 dropped ticks)
-   │
-   ▼  Train on 1x A100 (global batch 256, exact zju3dv/SADL model classes)
-exports/{sadl_on, sadl_off, naive_no_reg}/
-   │
-   ▼  Live inference on macOS Apple Silicon MPS (~20.7 ms / 48 Hz for horizon=5)
-1. Goal-reaching from a target PNG (INTACT Direct vs matched random baseline)
-2. Conformal-calibrated latent surprise meter (/tp and sudden obsidian wall)
-3. 3D PCA latent manifold + BatchNorm effective-rank ablation
-```
+Full episode-disjoint tables, live 4-arm ablation (`sadl_on` vs `sadl_off` vs `naive_no_reg` vs `random_baseline`), and honest failure tests live in [**`RESULTS.md`**](RESULTS.md) (metric tables generated directly from the tracked JSON logs in [`data/logs/`](data/logs/)).
+
+- **Reproduced "The BatchNorm Lie" in real 3D Minecraft** (1× A100-40GB, global batch `256`, `1,500` budget-matched steps per arm, `eval`-mode held-out validation):
+  - `sadl_on` reaches **`eff_rank(h) = 25.48`** (pre-BN) vs `21.70` (post-BN), beating a copy-last-latent baseline by **11.2×** (`0.0193` vs `0.2164`).
+  - `sadl_off` (SIGReg without SADL) plateaus at **`eff_rank(h) = 7.18`** (**3.55× lower** true encoder capacity) while `BatchNorm1d` masks it behind `eff_rank(z) = 15.22`.
+  - `naive_no_reg` collapses to **`eff_rank(h) = 3.22`** (producing a deceptively tiny MSE of `0.00229` on a shrunk latent scale).
+- **Zero-GPS spatial encoding:** Episode-disjoint Ridge probe fitted strictly on training episodes recovers camera orientation at **`R² = 0.936`** (mean of `sin_yaw = 0.932`, `cos_yaw = 0.940`) and position `R²(x) = 0.738`, `R²(z) = 0.620` on pre-BN `h` (`R²(x) = 0.684`, `R²(z) = 0.357` on post-BN `z`) without ever seeing coordinates during training.
+- **Live physics anomaly detection:** `AUROC = 1.000` (`TPR@5% = 100%`, `FPR = 4.65%`) offline across `1,301` episode-disjoint `/tp` test pairs, and **`+54.04σ` (`p = 0.005`)** with `0` pre-glitch false alerts live inside Minecraft.
+
+![Eval-Mode BatchNorm Lie and Forward MSE in 3D Minecraft](data/fig1_batchnorm_lie_minecraft3d.png)
+
+## Repository Layout
+
+- [`fabric-mod/`](fabric-mod/) — Fabric 1.21.1 client mod (`mc-jepa-bridge`) exposing `ws://127.0.0.1:8765`, capturing pre-HUD 224×224 frames in `WorldRenderEvents.END`, and stepping 1 tick per RPC call.
+- [`src/mc_sadl_jepa/`](src/mc_sadl_jepa/) — Crash-safe per-episode HDF5 recorder (`collect.py`), exact `zju3dv/SADL` windowed dataset (`boundary_aware_raw_zero_left_pad_v1`, `ddof=1`, `hdf5_dataset.py`), diagnostics (`diagnostics.py`), and live MPS/CUDA controller + conformal HUD (`live_demo.py`).
+- [`notebooks/Minecraft_3D_SADL_Colab_A100.ipynb`](notebooks/Minecraft_3D_SADL_Colab_A100.ipynb) — Single-GPU Colab notebook pinned to official `zju3dv/SADL` SHA `dc19e23622091251d84ce31cf69b6f8c9e5c493c`. Preloads the `2.04 GiB` LZF HDF5 (`5.07 GiB` uncompressed `uint8`) into Colab RAM + normalizes on GPU (`~0.73–0.75 s/step` on A100-40GB).
+- [`scripts/`](scripts/) — Arena builder (`build_arena_and_collect.py`), live demo suite (`run_all_live_demos.py`), 1080×1920 vertical animation renderer (`render_reel_visuals.py`), and log-verified `RESULTS.md` generator (`generate_results_md.py`).
+- [`data/dataset_qa_grid.png`](data/dataset_qa_grid.png) & [`data/minecraft_arena.report.json`](data/minecraft_arena.report.json) — Visual QA contact sheet and sync audit (`150` episodes, `36,150` frames, `0` dropped ticks).
+
+<details>
+<summary>Dataset QA sample grid (16 random frames across 36,150 recorded frames)</summary>
+<p align="center"><img src="data/dataset_qa_grid.png" width="520" alt="Dataset 4x4 QA contact sheet"/></p>
+</details>
 
 ## Quickstart
 
@@ -38,9 +52,9 @@ cd fabric-mod
 ./gradlew build
 ```
 
-Copy `fabric-mod/build/libs/mc-jepa-bridge-1.0.0.jar` alongside Fabric API (`0.105.0+1.21.1`) into your Minecraft 1.21.1 Fabric instance's `mods/` directory and launch into a Superflat Creative world (cheats enabled).
+Drop `fabric-mod/build/libs/mc-jepa-bridge-1.0.0.jar` alongside Fabric API (`0.105.0+1.21.1`) into your Minecraft 1.21.1 Fabric `mods/` directory and launch into a Superflat Creative world (cheats enabled).
 
-### 2. Install the Python package and verify tests
+### 2. Install the Python package and run tests
 
 ```bash
 uv venv --python 3.12 .venv
@@ -49,13 +63,14 @@ uv pip install -e ".[ml,dev]"
 pytest tests/ -v
 ```
 
-Clone official `zju3dv/SADL` locally for MPS/CPU inference:
+Clone official `zju3dv/SADL` at the exact pinned commit for local MPS/CPU inference:
 
 ```bash
-git clone --depth 1 https://github.com/zju3dv/SADL.git external/SADL
+git clone https://github.com/zju3dv/SADL.git external/SADL
+git -C external/SADL checkout dc19e23622091251d84ce31cf69b6f8c9e5c493c
 ```
 
-### 3. Build the 30×30 arena and record trajectories
+### 3. Build the 30×30 arena and collect trajectories
 
 ```bash
 python scripts/build_arena_and_collect.py --skip-collect
@@ -66,25 +81,26 @@ Every episode is flushed and closed cleanly on disk; pass `--resume` if a captur
 
 ### 4. Train on Google Colab (1× A100 recommended)
 
-Upload `data/minecraft_arena.h5` to `MyDrive/minecraft_sadl_jepa/minecraft_arena.h5`, open [`notebooks/Minecraft_3D_SADL_Colab_A100.ipynb`](notebooks/Minecraft_3D_SADL_Colab_A100.ipynb) with an **A100** runtime (preserves exact global batch 256), and run all cells.
+Upload `data/minecraft_arena.h5` to `MyDrive/minecraft_sadl_jepa/minecraft_arena.h5`, open [`notebooks/Minecraft_3D_SADL_Colab_A100.ipynb`](notebooks/Minecraft_3D_SADL_Colab_A100.ipynb) with an **A100** runtime (exact global batch 256), and run all cells.
 
-### 5. Run live Minecraft demos and render visuals
+### 5. Run live Minecraft demos and regenerate report
 
-Download `exports/` from Drive into `./exports/`, keep Minecraft running in the arena world, and execute:
+Download `exports/` from Drive into `./exports/`, keep Minecraft running (unpaused) in the arena world, and run:
 
 ```bash
-python scripts/run_all_live_demos.py
+python scripts/run_all_live_demos.py --ablation-arms sadl_off naive_no_reg
 python scripts/render_reel_visuals.py
 python scripts/generate_results_md.py
 ```
 
-## Scope & honest limits
+## Scope & Honest Limits
 
-- Everything is trained and evaluated inside a single 30×30 Superflat arena with fixed noon lighting and 6 visual landmarks — not open-world survival Minecraft.
-- The surprise meter measures conformal-calibrated latent prediction error (`||predict(z_hist, a_hist) - z_{t+1}||^2 / d`), i.e., deviations from learned visual-action dynamics rather than symbolic physical reasoning.
-- INTACT handles short-horizon continuous navigation toward visible goal images; it does not manage inventory, crafting, or multi-step block building.
+- Trained and evaluated inside one 30×30 Superflat arena with fixed noon lighting and 6 landmarks — not open-world Minecraft survival.
+- Moving the Gold Tower live to an unseen quadrant (`gold_moved_antigps`) caused `sadl_on` to head toward the original East quadrant (`6.74` vs `10.71` blocks), showing the encoder anchors on global static-arena geometry rather than OOD object tracking.
+- The surprise meter measures conformal-calibrated latent prediction residual (`||predict(z_hist, a_hist) - z_{t+1}||^2 / d`), i.e., deviations from learned visual-action dynamics rather than symbolic physical reasoning.
+- INTACT plans short-horizon continuous motion (`horizon=5` macro-steps) toward visible goals; it does not manage inventory, crafting, or block building.
 
 ## References
 
-- [`zju3dv/SADL`](https://github.com/zju3dv/SADL) — *SADL: Spectral-Aligned Dynamics Learning & INTACT* (`arXiv:2611.21596`)
+- [`zju3dv/SADL`](https://github.com/zju3dv/SADL) — *SADL: On the Demand-Supply Geometry of Representation Collapse* (`arXiv:2611.21596`, Supply And Demand Loss + INTACT)
 - [`lucas-maes/le-wm`](https://github.com/lucas-maes/le-wm) — *LeWorldModel: Stable End-to-End Joint-Embedding Predictive Architecture from Pixels* (`arXiv:2603.19312`)

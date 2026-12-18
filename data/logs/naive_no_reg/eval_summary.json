@@ -1,0 +1,27 @@
+{
+  "arm": "naive_no_reg",
+  "eval_val_windows": 3390,
+  "val_cal_episodes": 7,
+  "val_test_episodes": 8,
+  "val_eff_rank_h": 3.22,
+  "val_eff_rank_z": 4.66,
+  "rollout_mse_k1": 0.00229,
+  "copy_last_baseline_mse": 0.01133,
+  "beats_copy_baseline": true,
+  "linear_probe_r2": {
+    "x": 0.6653,
+    "z": 0.5501,
+    "sin_yaw": 0.9006,
+    "cos_yaw": 0.8974
+  },
+  "linear_probe_r2_h_pre_bn": {
+    "x": 0.6696,
+    "z": 0.4232,
+    "sin_yaw": 0.9163,
+    "cos_yaw": 0.8905
+  },
+  "tp_glitch_auroc": 0.9995,
+  "tp_glitch_fpr_at_5pct": 0.0614,
+  "tp_glitch_tpr_at_5pct": 0.9977,
+  "tp_glitch_test_pairs": 1301
+}

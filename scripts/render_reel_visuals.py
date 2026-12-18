@@ -157,9 +157,10 @@ def render_latent_map_3d_animation(export_root: Path, output_mp4: Path, fps: int
     r2 = summary.get("linear_probe_r2", {})
     r2_x = r2.get("x")
     r2_z = r2.get("z")
+    r2_yaw = 0.5 * (r2["sin_yaw"] + r2["cos_yaw"]) if ("sin_yaw" in r2 and "cos_yaw" in r2) else None
     subtitle = (
-        f"Sonda lineal sin GPS: R²(x)={r2_x:.2f} | R²(z)={r2_z:.2f}"
-        if (r2_x is not None and r2_z is not None)
+        f"Probe z sin GPS: R²(yaw)={r2_yaw:.2f} | R²(x)={r2_x:.2f} | R²(z)={r2_z:.2f}"
+        if (r2_yaw is not None and r2_x is not None and r2_z is not None)
         else "Espacio latente 3D (PCA) coloreado por posición real en Minecraft"
     )
 
