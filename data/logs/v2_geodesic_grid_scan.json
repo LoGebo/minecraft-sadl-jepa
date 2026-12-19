@@ -1,0 +1,16 @@
+{
+  "grid_cells": 113,
+  "occluded_cells": 23,
+  "sadl_on_v2": {
+    "rho_geo_all": 0.9585,
+    "rho_geo_occ": 0.8562,
+    "rho_l2_all": -0.115,
+    "rho_l2_occ": 0.7839
+  },
+  "sadl_off_v2": {
+    "rho_geo_all": 0.9717,
+    "rho_geo_occ": 0.8878,
+    "rho_l2_all": -0.7444,
+    "rho_l2_occ": -0.6586
+  }
+}

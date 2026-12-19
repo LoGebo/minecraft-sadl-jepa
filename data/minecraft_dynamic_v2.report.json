@@ -1,0 +1,54 @@
+{
+  "path": "data/minecraft_dynamic_v2.h5",
+  "num_episodes": 300,
+  "total_frames": 54300,
+  "min_ep_len": 181,
+  "max_ep_len": 181,
+  "img_size": 224,
+  "action_mean": [
+    0.3469,
+    0.0015,
+    -0.0055,
+    -0.0016
+  ],
+  "action_std": [
+    0.4173,
+    0.1543,
+    3.8742,
+    0.5051
+  ],
+  "non_monotonic_episodes": 0,
+  "dropped_tick_gaps": 7,
+  "size_mb": 3520.57,
+  "arena_version": "dynamic_v2_obstacles_moving_tower_lighting",
+  "use_mock": false,
+  "v2_audit": {
+    "num_episodes": 300,
+    "total_frames": 54300,
+    "non_monotonic_episodes": 0,
+    "dropped_tick_gaps": 7,
+    "size_mib": 3520.57,
+    "sha256": "d9a59613419a1b7cc0b859041a0d1016632434e51adaf9d36a609b8b3ef14667",
+    "frozen_episodes_lt_0_5_blk": 0,
+    "min_disp_blk": 2.83,
+    "median_disp_blk": 10.18,
+    "policy_counts_OU_Astar_Approach": [
+      93,
+      133,
+      74
+    ],
+    "astar_reached_le_4_4_blk": "133/133",
+    "approach_reached_le_4_4_blk": "74/74",
+    "total_reached_le_4_4_blk": 250,
+    "lighting_counts_1k_6k_12k": [
+      87,
+      96,
+      117
+    ],
+    "pillar_counts_1_2_3": [
+      102,
+      96,
+      102
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "sadl_on_v2": {
+    "rep_key": "h_cls",
+    "train_nav_samples": 14697,
+    "val_nav_samples": 2086,
+    "train_brake_pos": 9537,
+    "train_brake_neg": 11163,
+    "val_fwd_mae": 0.1115,
+    "val_dyaw_mae_deg": 2.235,
+    "val_brake_auroc": 0.932,
+    "calibrated_p_stop": 0.55
+  },
+  "sadl_off_v2": {
+    "rep_key": "h_cls",
+    "train_nav_samples": 14697,
+    "val_nav_samples": 2086,
+    "train_brake_pos": 9537,
+    "train_brake_neg": 11163,
+    "val_fwd_mae": 0.1069,
+    "val_dyaw_mae_deg": 2.151,
+    "val_brake_auroc": 0.9467,
+    "calibrated_p_stop": 0.55
+  }
+}

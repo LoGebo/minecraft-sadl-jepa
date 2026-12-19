@@ -134,6 +134,9 @@ public class McJepaBridgeMod implements ClientModInitializer {
                 step.future.complete(err);
                 return;
             }
+            if (client.currentScreen != null) {
+                client.setScreen(null);
+            }
             remoteActive.set(true);
             targetForward = Math.max(-1.0f, Math.min(1.0f, step.forward));
             targetStrafe = Math.max(-1.0f, Math.min(1.0f, step.strafe));

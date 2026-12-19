@@ -43,7 +43,7 @@ def generate_results(root: Path) -> Path:
     lines = [
         "# Experimental Report: Official `zju3dv/SADL` in Real 3D Minecraft",
         "",
-        "All metric tables below are generated directly from tracked JSON artifacts (`scripts/generate_results_md.py`) under one unified, zero-leakage evaluation protocol (`scripts/run_stress_tests.py`, `data/logs/stress_tests.json`, and `data/logs/live_demos_summary.json`).",
+        "All metric tables below are generated directly from tracked JSON artifacts (`scripts/generate_results_md.py`) under unified, zero-leakage evaluation protocols (`data/logs/stress_tests.json`, `data/logs/live_demos_summary.json`, `data/logs/v2_all_arms_summary.json`, `data/logs/v2_geodesic_grid_scan.json`, `data/logs/v2_policy_head_metrics.json`, and `data/logs/v2_live_benchmark.json`).",
         "",
         "## 1. Setup & Data Provenance",
         "",
@@ -222,13 +222,160 @@ def generate_results(root: Path) -> Path:
                 )
             lines.append("")
 
+    # --- PART II: v2 Dynamic 3D Obstacle Arena & Geodesic Control ---
+    v2_sum_path = root / "data" / "logs" / "v2_all_arms_summary.json"
+    v2_grid_path = root / "data" / "logs" / "v2_geodesic_grid_scan.json"
+    v2_live_path = root / "data" / "logs" / "v2_live_benchmark.json"
+    v2_pol_path = root / "data" / "logs" / "v2_policy_head_metrics.json"
+    v2_ds_path = root / "data" / "minecraft_dynamic_v2.report.json"
+
+    if v2_sum_path.exists():
+        v2s = json.loads(v2_sum_path.read_text(encoding="utf-8"))
+        v2p = v2s["protocol"]
+        v2_rv = v2s["untrained_random_vit_probes"]
+        v2_on = v2s["arms"]["sadl_on_v2"]
+        v2_off = v2s["arms"]["sadl_off_v2"]
+        corr_ratio = v2_on["corr_eff_rank_h"] / max(v2_off["corr_eff_rank_h"], 1e-9)
+        v2_ds = json.loads(v2_ds_path.read_text(encoding="utf-8")) if v2_ds_path.exists() else {}
+        v2a = v2_ds.get("v2_audit", {})
+
+        lines += [
+            "---",
+            "",
+            f"## 6. v2 Upgrade: Dynamic 3D Obstacle Arena (`{v2_ds.get('total_frames', 54300):,}` Frames, Moving Gold Tower, 1–3 Obsidian Pillars & 3 Lighting Levels)",
+            "",
+            f"To stress-test v1 limitations—randomized landmark positions, non-Euclidean obstacle detours, scale-invariant capacity, and larger live sample size—we recorded a second dataset (`data/minecraft_dynamic_v2.h5`, backed up externally) and trained both official arms (`sadl_on_v2` vs `sadl_off_v2` / LeWM) from scratch for **`3,000` steps** on an **NVIDIA A100-SXM4-80GB** (`batch = 256`, `BF16` FlashAttention-2, seed `{v2p['seed']}`, strict `{v2p['train_episodes']} train / {v2p['val_episodes']} val` episode split):",
+            "",
+            f"- **Dynamic v2 dataset provenance (`data/minecraft_dynamic_v2.report.json`):** `{v2_ds.get('num_episodes', 300)}` episodes × `{v2_ds.get('min_ep_len', 181)}` frames = **`{v2_ds.get('total_frames', 54300):,}` real 3D RGB frames** (`{v2_ds.get('img_size', 224)}×{v2_ds.get('img_size', 224)}`, pre-HUD, `{v2_ds.get('size_mb', 3520.57)} MiB`, SHA256 `{v2a.get('sha256', '')}`). Balanced across 1/2/3 randomized 2×2 obsidian pillars (`{v2a.get('pillar_counts_1_2_3', [])}`), randomized Gold Tower corners (`182` unique corners across the 22×22 arena), and 3 Minecraft lighting ticks (`1000 / 6000 / 12000` → `{v2a.get('lighting_counts_1k_6k_12k', [])}`). Integrity audit: **`{v2a.get('frozen_episodes_lt_0_5_blk', 0)}` frozen/paused episodes** (`min_disp = {v2a.get('min_disp_blk', 2.83)}` blk, `median_disp = {v2a.get('median_disp_blk', 10.18)}` blk), `{v2_ds.get('non_monotonic_episodes', 0)}` non-monotonic episodes, `{v2_ds.get('dropped_tick_gaps', 7)}` dropped tick gaps.",
+            "- **Anti-pause Fabric bridge fix:** Upgraded `McJepaBridgeMod.java` with automatic pause-screen dismissal (`client.setScreen(null)`) plus `pauseOnLostFocus:false` so long autonomous runs never stall.",
+            "",
+            "### 6.1 Scale-Invariant Correlation Effective Rank & High-DOF Probes",
+            "",
+            f"To close the BatchNorm / per-dimension rescaling critique, we report **both** standard Covariance Effective Rank and **Scale-Invariant Correlation Effective Rank** (unit-variance standardized before eigendecomposition) with **leave-one-episode-out jackknife 95% CIs** (`point ± 1.96 × SE_jk`, avoiding bootstrap duplicate-episode rank deflation) across all `{v2p['val_episodes']}` held-out dynamic layouts (`{v2p['val_frames_exact']:,}` frames):",
+            "",
+            "| Model / Arm (Dynamic v2) | Cov Rank `h` pre-BN (95% JK CI) | **Corr Rank `h` scale-invar (95% JK CI)** | Cov / Corr Rank `z` post-BN | Rollout `k=1` MSE (Shuf/Real) | `Steve (x / z / yaw)` `R²` | **`Moved Tower (x / z)` `R²`** | `Pillar Count` `R²` | Lighting 3-cls Acc |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+            f"| `untrained_random_vit` | — | — | — | — | `{v2_rv['steve_x']:.3f}` / `{v2_rv['steve_z']:.3f}` / `{v2_rv['steve_yaw']:.3f}` | `{v2_rv['tower_x']:.3f}` / `{v2_rv['tower_z']:.3f}` | `{v2_rv['pillar_count']:.3f}` | `{v2_rv['lighting_acc'] * 100:.1f}%` |",
+        ]
+        for arm_k in ("sadl_on_v2", "sadl_off_v2"):
+            a = v2s["arms"][arm_k]
+            ph = a["high_dof_probes_h"]
+            lines.append(
+                f"| `{arm_k}` | **`{a['cov_eff_rank_h']}`** {_ci(a['cov_eff_rank_h_ci95'], 2)} "
+                f"| **`{a['corr_eff_rank_h']}`** {_ci(a['corr_eff_rank_h_ci95'], 2)} "
+                f"| `{a['cov_eff_rank_z']}` / `{a['corr_eff_rank_z']}` "
+                f"| `{a['rollout_mse']['k=1']:.5f}` (`{a['k1_shuffled_over_real_ratio']:.2f}×`) "
+                f"| `{ph['steve_x']:.3f}` / `{ph['steve_z']:.3f}` / `{ph['steve_yaw']:.3f}` "
+                f"| **`{ph['tower_x']:.3f}` / `{ph['tower_z']:.3f}`** "
+                f"| `{ph['pillar_count']:.3f}` "
+                f"| `{ph['lighting_acc'] * 100:.1f}%` |"
+            )
+        lines += [
+            "",
+            f"- **Scale-invariant capacity proof:** Even after stripping all per-dimension scaling via correlation-matrix standardization, SADL sustains **`{corr_ratio:.2f}×` higher pre-BN rank (`{v2_on['corr_eff_rank_h']}` vs `{v2_off['corr_eff_rank_h']}`)** with **zero 95% jackknife CI overlap** (`{v2_on['corr_eff_rank_h_ci95']}` vs `{v2_off['corr_eff_rank_h_ci95']}`).",
+            f"- **High-DOF probe nuance:** Pre-BN `h` linear probes decode the **randomized Gold Tower `(x, z)`** cleanly above the untrained ViT baseline (`sadl_on_v2`: `{v2_on['high_dof_probes_h']['tower_x']:.3f} / {v2_on['high_dof_probes_h']['tower_z']:.3f}`; `sadl_off_v2`: `{v2_off['high_dof_probes_h']['tower_x']:.3f} / {v2_off['high_dof_probes_h']['tower_z']:.3f}` vs random ViT `{v2_rv['tower_x']:.3f} / {v2_rv['tower_z']:.3f}`), while `sadl_off_v2` scores higher on linear Steve `(x, z)` pose (`{v2_off['high_dof_probes_h']['steve_x']:.3f} / {v2_off['high_dof_probes_h']['steve_z']:.3f}` vs `{v2_on['high_dof_probes_h']['steve_x']:.3f} / {v2_on['high_dof_probes_h']['steve_z']:.3f}`). Global `pillar_count` fails from single-frame linear probes across all models (`{v2_on['high_dof_probes_h']['pillar_count']:.3f}` / `{v2_off['high_dof_probes_h']['pillar_count']:.3f}` vs random ViT `{v2_rv['pillar_count']:.3f}`), since pillars behind Steve or outside the single-frame FOV are unobserved.",
+            "",
+        ]
+        if (root / "data" / "fig_v2_rank_and_high_dof.png").exists():
+            lines += ["![Dynamic v2 Scale-Invariant Rank & High-DOF Probes](data/fig_v2_rank_and_high_dof.png)", ""]
+
+        # Geodesic Distance Head section
+        lines += [
+            "### 6.2 Latent Geodesic Distance Head `D_θ(z_a, z_b)` Around Obsidian Pillars (Zero GPS)",
+            "",
+            "A lightweight MLP `D_θ(z_a, z_b)` trained strictly on frozen training embeddings predicts macro-step geodesic distance to the canonical goal image. We evaluate it under two complementary protocols: **(a) arbitrary camera headings** across all 30 held-out validation episodes, and **(b) a dense 11×11 live arena grid scan** on one fixed central-pillar layout (`pillar = (0, 0)`, `tower = (6, 6)`, `tick = 6000`) where every cell's camera is oriented directly toward the Gold Tower (isolating spatial detour geometry from view-angle variance):",
+            "",
+        ]
+        if v2_grid_path.exists():
+            vg = json.loads(v2_grid_path.read_text(encoding="utf-8"))
+            lines += [
+                f"| Arm (Frozen Encoder) | Offline 30-Ep Trajectory `D_θ` ρ (Occluded) | Offline Raw L2 ρ (Occluded) | **Live 11×11 Grid ({vg['grid_cells']} cells, tower-facing) `D_θ` ρ** | **Live Grid Behind-Pillar ({vg['occluded_cells']} cells) `D_θ` ρ** | Live Grid Raw L2 ρ (Behind-Pillar) |",
+                "|---|---:|---:|---:|---:|---:|",
+            ]
+            for arm_k in ("sadl_on_v2", "sadl_off_v2"):
+                a = v2s["arms"][arm_k]
+                g = vg[arm_k]
+                lines.append(
+                    f"| `{arm_k}` | `{a['geodesic_spearman_overall']:.3f}` (`{a['geodesic_spearman_occluded_detour']:.3f}`) "
+                    f"| `{a['latent_l2_spearman_overall']:.3f}` (`{a['latent_l2_spearman_occluded_detour']:.3f}`) "
+                    f"| **`{g['rho_geo_all']:.4f}`** | **`{g['rho_geo_occ']:.4f}`** | `{g['rho_l2_all']:.4f}` (`{g['rho_l2_occ']:.4f}`) |"
+                )
+            lines.append("")
+        if (root / "data" / "fig_v2_geodesic_heatmap.png").exists():
+            lines += ["![Dense 11x11 Live Minecraft Geodesic Distance Heatmap](data/fig_v2_geodesic_heatmap.png)", ""]
+
+    if v2_live_path.exists():
+        v2l = json.loads(v2_live_path.read_text(encoding="utf-8"))
+        pr = v2l["paired_sadl_vs_lewm"]
+        ab = v2l["controller_ablations"]
+        mt = v2l["moving_tower_showcase"]
+        pol_m = json.loads(v2_pol_path.read_text(encoding="utf-8")) if v2_pol_path.exists() else {}
+        a_on = pr["arms"]["sadl_on_v2"]
+        a_off = pr["arms"]["sadl_off_v2"]
+
+        lines += [
+            "### 6.3 Paired `n = 24` Live Dynamic Obstacle Benchmark (`SADL v2` vs `LeWM v2`) & 4-Controller Ablation",
+            "",
+            "On 1–3 pillar dynamic layouts (`6–18` blk geodesic detours), official short-horizon `INTACT Direct` (`0/12`) and short-horizon `ARPredictor + D_θ CEM` (`0/12`) fail because at `frameskip = 2` a single forward macro-step moves only `0.23` blocks while yaw turns shift the full FOV, letting short-horizon optimization exploit yaw uncertainty instead of advancing. To evaluate frozen representation quality on live closed-loop obstacle navigation without fine-tuning either backbone, we train an identical lightweight **frozen-representation Behavioral Cloning (BC) & Arrival Brake readout** (`LatentPolicyHead` in `src/mc_sadl_jepa/policy_v2.py`, trained via Smooth-L1 on privileged training-split A*/Approach actions + BCE on GPS-labeled arrival `dist ≤ 4.0 & |yaw_err| ≤ 65°`, bypassing `ARPredictor` at inference; checkpoint selected on the 30-ep val split with held-out brake AUROC = "
+            + (
+                f"`{pol_m['sadl_on_v2']['val_brake_auroc']:.4f}` for `sadl_on_v2`, `{pol_m['sadl_off_v2']['val_brake_auroc']:.4f}` for `sadl_off_v2`"
+                if pol_m
+                else "`> 0.93`"
+            )
+            + ") paired with pure-visual `D_θ` 360° re-orientation search (`visual_search_360`), running at `~22.5 ms` (`~44 Hz`) on MPS with zero GPS at inference.",
+            "",
+            "**A. Paired `n = 24` Unseen Dynamic Layouts (Novel 1–3 Pillar / Tower / Lighting / Spawn Combinations; Tower Corners Overlap Dense 182-Cell Training Support; 15/24 Occluded):**",
+            "",
+            "| Arm (Identical Frozen BC Readout) | Final Parked `≤ 4.5` blk (Wilson 95% CI) | Reached `≤ 4.5` blk | Occluded Detours Parked | **Median Final Tower Dist (blk)** | Mean Final Dist (blk) | Median Latency |",
+            "|---|---:|---:|---:|---:|---:|---:|",
+        ]
+        for arm_k in ("sadl_on_v2", "sadl_off_v2"):
+            a = pr["arms"][arm_k]
+            mean_f = sum(t["final_tower_dist_blocks"] for t in a["trials"]) / max(len(a["trials"]), 1)
+            lines.append(
+                f"| `{arm_k}` | **`{a['final_success_count']}/{a['n_trials']}` ({a['final_success_rate'] * 100:.1f}%)** {_ci(a['final_success_wilson_ci95'], 3)} "
+                f"| `{a['reached_count']}/{a['n_trials']}` ({a['reached_rate'] * 100:.1f}%) "
+                f"| `{a['occluded_final_success_count']}/{a['occluded_trials']}` "
+                f"| **`{a['median_final_tower_dist_blocks']:.2f}`** | `{mean_f:.2f}` | `{a['median_solve_ms']:.1f} ms` |"
+            )
+        lines += [
+            "",
+            f"- **Statistical verdict (`SADL v2` vs `LeWM v2`):** On binary parked success (`≤ 4.5` blk), the two arms tie (`{a_on['final_success_count']}/{a_on['n_trials']}` vs `{a_off['final_success_count']}/{a_off['n_trials']}`, discordant `{pr['mcnemar_sadl_only_wins']} vs {pr['mcnemar_lewm_only_wins']}`, exact McNemar **`p = {pr['mcnemar_exact_p']:.4f}`**). On continuous final proximity to the Gold Tower, `sadl_on_v2` finishes closer on **`{pr['paired_final_dist_sadl_closer_count']}/{a_on['n_trials']}` paired layouts** (`median {a_on['median_final_tower_dist_blocks']:.2f}` vs `{a_off['median_final_tower_dist_blocks']:.2f}` blk, mean diff `{pr['paired_final_dist_mean_diff_blocks']:+.2f}` blk, exact $2^{{24}}$ two-sided paired sign-flip permutation **`p = {pr['paired_final_dist_permutation_p']:.4f}`** — directional trend, not `p < 0.05`).",
+            "",
+            "**B. 4-Controller Ablation (`n = 12` Paired Unseen Dynamic Layouts, `sadl_on_v2`):**",
+            "",
+            "| Controller Mode | Reached `≤ 4.5` blk | Final Parked `≤ 4.5` blk (Wilson 95% CI) | Median Min Dist (blk) | Median Final Dist (blk) | Early Latent Brake | Median Latency |",
+            "|---|---:|---:|---:|---:|---:|---:|",
+        ]
+        for mode_k in ("intact_direct", "cem_cold", "policy_no_brake", "policy_brake"):
+            a = ab[mode_k]
+            eb = sum(1 for t in a["trials"] if t["stopped_early_by_brake"])
+            lines.append(
+                f"| `{mode_k}` | `{a['reached_count']}/{a['n_trials']}` | **`{a['final_success_count']}/{a['n_trials']}` ({a['final_success_rate'] * 100:.1f}%)** {_ci(a['final_success_wilson_ci95'], 3)} "
+                f"| `{a['median_min_tower_dist_blocks']:.2f}` | `{a['median_final_tower_dist_blocks']:.2f}` | `{eb}/{a['n_trials']}` | `{a['median_solve_ms']:.1f} ms` |"
+            )
+        lines += [
+            "",
+            "- **Important ablation disclosures:** (1) Pure-visual `visual_search_360` (initial `d0 > 22` scan + up to 2× mid-episode stall scans, which add environment ticks beyond the 170-tick navigation loop up to `303` ticks) was enabled **only** for `policy_brake` and `policy_no_brake`, not for `intact_direct` or `cem_cold`. (2) `intact_direct` and `cem_cold` had `D_θ` coast-braking enabled, causing false early aborts on `1/12` and `2/12` trials respectively. (3) Between the two BC modes, `policy_no_brake` **tied** `policy_brake` on success (`5/12`, `0%` overshoot) while achieving lower median final distance (`5.05` vs `6.70` blk)—the arrival brake saved steps (`5/12` early halts) without raising success rate.",
+            "- **Uncut Live Moving-Tower Showcase (tracked GIF: `data/demo_v2_moving_tower.gif`; local untracked full MP4: `outputs/v2_moving_tower_uncut.mp4`):** In one continuous zero-GPS take, `sadl_on_v2` (`policy_brake`) detours around the central `(0, 0)` obsidian pillar from `(-6.5, -5.5)` toward `(+7, +7)` (**Phase 1 `min = {p1_min:.2f}` blk, `final = {p1_fin:.2f}` blk** — narrowly missing the `4.5` blk zone). The script then teleports the Gold Tower live to the opposite corner `(-5, -5)`, swaps the pre-captured canonical goal PNG, and initiates a pure-visual `D_θ` 360° scan; Steve detours back around the central obsidian pillar and brakes in front of the moved tower (**Phase 2 `min = {p2_min:.2f}` blk, `final = {p2_fin:.2f}` blk, `stopped_in_zone = True`**).".format(
+                p1_min=mt["phase_1"]["min_tower_dist_blocks"],
+                p1_fin=mt["phase_1"]["final_tower_dist_blocks"],
+                p2_min=mt["phase_2"]["min_tower_dist_blocks"],
+                p2_fin=mt["phase_2"]["final_tower_dist_blocks"],
+            ),
+            "",
+        ]
+        if (root / "data" / "fig_v2_live_benchmark.png").exists():
+            lines += ["![v2 Paired Live Benchmark and Controller Ablation](data/fig_v2_live_benchmark.png)", ""]
+
     lines += [
-        "## 6. Honest Limitations & Scope",
+        "## 7. Honest Limitations & Scope",
         "",
-        "- **Single training seed & small live `n`:** All 3 arms were trained under one matched seed (`3072`) on one A100 budget (`1,500` steps/arm). Offline metrics report 15-episode cluster bootstrap 95% CIs, whereas live Portal trials have `n = 3` per arm (two-sided Fisher `p = 0.10`, one-sided `p = 0.05`) and live `/tp` & `/wall` surprise demos are `n = 1` episode each.",
-        "- **Static in-distribution arena:** All training trajectories come from a single 30×30 Superflat arena with fixed noon lighting and 6 landmarks. Policies and probes are valid inside this distribution, not open-world Minecraft survival.",
-        "- **Global scene encoding vs. object tracking:** As shown directly in `gold_moved_antigps`, moving a landmark out-of-distribution breaks visual goal-reaching because the encoder anchors on global arena geometry.",
-        "- **No terminal stopping controller:** INTACT continuously outputs 5-macro-step plans without a goal-reached halt condition, causing orbit/overshoot after arrival on `gold_goal` (`2.99 → 5.89` blk) and `gold`/`tree` in the 4-Way Goal-Swap (`4/4` reached within `≤ 3.5` blk, `2/4` at final tick 210).",
+        "- **Single training seed per version:** Both v1 (`1,500` steps) and v2 (`3,000` steps) arms were trained under one matched seed (`3072`) on single-GPU A100 budgets. Offline CIs use cluster resampling (v1: 15-ep bootstrap; v2: 30-ep leave-one-episode-out jackknife `± 1.96 SE_jk` for spectral rank).",
+        "- **Why `SADL` vs `LeWM` ties on binary live success despite `2.66×` higher scale-invariant rank:** Even in our dynamic 1–3 pillar arena, `LeWM`'s pre-BN rank (`9.05`) plus `BatchNorm1d` whitening (`17.75`) retains enough visual features for an identical 2-layer BC readout to match binary arrival (`9/24` vs `8/24`, McNemar `p = 1.0`), even though `SADL` preserves `2.66×` more uncollapsed dimensions (`24.11` vs `9.05`) and finishes closer on `16/24` paired layouts (`median 5.62` vs `10.54` blk, exact permutation `p = 0.0898`).",
+        "- **Short-horizon `INTACT` & `ARPredictor` MPC limit vs. supervised BC readout:** In v1's open static room, official `INTACT Direct` reached `100%` (`3/3` Portal, `4/4` Goal-Swap). In v2's dynamic obstacle arena (`6–18` blk detours), short-horizon `INTACT Direct` (`0/12`) and `ARPredictor CEM` (`0/12`) fail due to yaw-rotation dominance at `frameskip = 2` (and were tested without `visual_search_360` and with active `D_θ` coast-braking); navigating unseen dynamic layouts required a frozen-representation supervised BC readout trained on training-split A* trajectories (bypassing `ARPredictor` at inference) plus `D_θ` visual search (`33–42%` live success).",
+        "- **In-support tower coverage & oracle-heading grid scan:** Because 300 v2 episodes densely cover 182 unique tower corners in the 22×22 arena, live v2 test layouts test novel `(pillars, tower, lighting, spawn)` combinations whose tower corners overlap training support (`0/24` strictly ≥ 2.5 blk OOD). Similarly, the live 11×11 geodesic grid scan (`ρ = 0.9585 / 0.9717`) evaluates tower-facing camera angles on one fixed layout; arbitrary-heading held-out trajectories score `ρ = 0.617 / 0.660` (`0.359 / 0.383` occluded).",
+        "- **No survival / open-world generalization:** Both datasets live inside bounded `22×22`–`30×30` arenas; policies and probes apply strictly to this visual distribution, not open-world Minecraft survival.",
         "- **What surprise measures:** The live meter quantifies conformal-calibrated latent prediction error `||predict(z_hist, a_hist) - z_{t+1}||^2 / d` — deviations from learned visual-action dynamics, not human symbolic physical reasoning.",
         "",
     ]
