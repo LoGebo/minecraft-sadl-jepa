@@ -26,7 +26,7 @@ from .protocol import preprocess_pixels_uint8
 
 
 class LatentPolicyHead(nn.Module):
-    """Lightweight 2-layer MLP readout from frozen 3-frame latent history + canonical goal."""
+    """Lightweight 2-hidden-layer (3-linear-layer) MLP readout from frozen 3-frame latent history + canonical goal."""
 
     def __init__(self, latent_dim: int = 192, hidden_dim: int = 256, dropout: float = 0.25) -> None:
         super().__init__()
@@ -254,7 +254,7 @@ def train_latent_policy_from_h5(
         vb_p = torch.sigmoid(head(va_b[0], va_b[1], va_b[2], va_b[3])[:, 3]).cpu().numpy()
         tb_p = torch.sigmoid(head(tr_b[0], tr_b[1], tr_b[2], tr_b[3])[:, 3]).cpu().numpy()
 
-    # Calibrate p_stop strictly on TRAINING split for high precision (>= 0.90)
+    # Calibrate p_stop strictly on TRAINING split for high precision (>= 0.88)
     p_stop = 0.72
     best_f1 = -1.0
     for thr in np.linspace(0.55, 0.90, 15):

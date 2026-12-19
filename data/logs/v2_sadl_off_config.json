@@ -1,0 +1,20 @@
+{
+  "embed_dim": 192,
+  "img_size": 224,
+  "patch_size": 14,
+  "encoder_layers": 12,
+  "encoder_heads": 3,
+  "history_size": 3,
+  "predictor_depth": 6,
+  "predictor_heads": 16,
+  "predictor_mlp_dim": 2048,
+  "projector_hidden_dim": 2048,
+  "actor_hidden_dim": 1024,
+  "actor_depth": 3,
+  "frameskip": 2,
+  "sadl_commit_sha": "dc19e23622091251d84ce31cf69b6f8c9e5c493c",
+  "arm": "sadl_off_v2",
+  "batch_size": 256,
+  "seed": 3072,
+  "total_steps": 3000
+}

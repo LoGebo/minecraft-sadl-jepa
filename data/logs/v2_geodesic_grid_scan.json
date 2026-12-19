@@ -12,5 +12,10 @@
     "rho_geo_occ": 0.8878,
     "rho_l2_all": -0.7444,
     "rho_l2_occ": -0.6586
+  },
+  "euclidean_gps_baseline": {
+    "rho_all": 0.9915,
+    "rho_occ": 0.9831,
+    "note": "Oracle straight-line GPS distance to canonical goal pose on identical 113 grid cells"
   }
 }
