@@ -24,9 +24,9 @@ fi
 echo "=== 3. Instrucciones rápidas para compilar e instalar el Fabric Mod ==="
 cat << 'EOF'
 1) Instala Minecraft Java Edition (Launcher oficial o Prism Launcher) con perfil Fabric 1.21.1 + Fabric API 0.105.0+1.21.1.
-2) Instala JDK 21 + Gradle (`brew install --cask temurin@21 && brew install gradle`).
-3) Compila el mod:
-     cd fabric-mod && gradle build
+2) Instala JDK 21 (`brew install --cask temurin@21`).
+3) Compila el mod usando el Gradle wrapper incluido:
+     cd fabric-mod && ./gradlew build
    El .jar autocontenido quedará en: fabric-mod/build/libs/mc-jepa-bridge-1.0.0.jar
 4) Copia ese .jar a tu carpeta `mods/` de Minecraft Fabric 1.21.1 y abre tu mundo Arena 3D.
 EOF

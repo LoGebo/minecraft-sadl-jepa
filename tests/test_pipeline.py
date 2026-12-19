@@ -10,14 +10,17 @@ import pytest
 
 from mc_sadl_jepa.collect import collect_dataset
 from mc_sadl_jepa.diagnostics import (
+    auroc_mann_whitney,
     compute_effective_rank,
     compute_linear_probe_r2,
     compute_surprise_auroc_and_fpr,
+    episode_cluster_bootstrap_ci,
     export_pca_3d_for_manim,
+    fit_episode_disjoint_ridge_probe,
     plot_batchnorm_lie_and_ablation,
 )
-from mc_sadl_jepa.hdf5_dataset import PreviousActionWindowDataset, validate_sadl_hdf5
-from mc_sadl_jepa.live_demo import SurpriseCalibrator, render_hud_frame
+from mc_sadl_jepa.hdf5_dataset import MinecraftHDF5Writer, PreviousActionWindowDataset, validate_sadl_hdf5
+from mc_sadl_jepa.live_demo import SurpriseCalibrator, render_hud_frame, synchronize_device
 from mc_sadl_jepa.protocol import ActionStats, compute_action_stats_from_raw
 
 
@@ -143,3 +146,67 @@ def test_linear_probe_surprise_calibration_and_hud(tmp_path: Path) -> None:
     rgb = np.zeros((224, 224, 3), dtype=np.uint8)
     hud = render_hud_frame(rgb, "Test", 1, np.zeros(4), [0.05, 0.06, 0.25], p_value=0.004, goal_rgb=rgb, event_banner="/tp")
     assert hud.ndim == 3 and hud.shape[2] == 3
+
+
+def test_crash_safe_hdf5_resume(tmp_path: Path) -> None:
+    h5_path = tmp_path / "resume_test.h5"
+    px = np.zeros((10, 64, 64, 3), dtype=np.uint8)
+    act = np.zeros((10, 4), dtype=np.float32)
+    st = np.zeros((10, 5), dtype=np.float32)
+    ticks = np.arange(1, 11, dtype=np.int64)
+
+    with MinecraftHDF5Writer(h5_path, img_size=64, resume=False) as w1:
+        w1.add_episode(px, act, st, ticks)
+        w1.add_episode(px, act, st, ticks + 100)
+        assert w1.num_episodes == 2
+
+    with MinecraftHDF5Writer(h5_path, img_size=64, resume=True) as w2:
+        assert w2.num_episodes == 2
+        assert w2.total_frames == 20
+        w2.add_episode(px, act, st, ticks + 200)
+        assert w2.num_episodes == 3
+        assert w2.total_frames == 30
+
+    rep = validate_sadl_hdf5(h5_path, expected_img_size=64)
+    assert rep["num_episodes"] == 3
+    assert rep["total_frames"] == 30
+    assert rep["non_monotonic_episodes"] == 0
+    assert rep["dropped_tick_gaps"] == 0
+
+
+def test_episode_disjoint_probe_auroc_ties_and_bootstrap_ci(tmp_path: Path) -> None:
+    rng = np.random.default_rng(11)
+    ep_ids = np.repeat(np.arange(10), 25)
+    n = len(ep_ids)
+    states = np.zeros((n, 5), dtype=np.float32)
+    states[:, 0] = rng.uniform(-9, 9, n)
+    states[:, 2] = rng.uniform(-9, 9, n)
+    states[:, 3] = rng.uniform(-180, 180, n)
+
+    yaw_rad = np.deg2rad(states[:, 3])
+    basis = np.stack([states[:, 0], states[:, 2], np.sin(yaw_rad), np.cos(yaw_rad)], axis=1)
+    proj = rng.normal(size=(4, 16)).astype(np.float32)
+    latents = basis @ proj + 0.02 * rng.normal(size=(n, 16)).astype(np.float32)
+
+    r2_ep = compute_linear_probe_r2(latents, states, episode_ids=ep_ids)
+    assert r2_ep["mean_r2"] > 0.95
+
+    direct = fit_episode_disjoint_ridge_probe(
+        latents[ep_ids < 8], states[ep_ids < 8], latents[ep_ids >= 8], states[ep_ids >= 8]
+    )
+    assert direct["yaw_mean"] > 0.95
+
+    # Exact Action-Swap Pixel-Diff invariance: identical distributions MUST give AUROC == 0.5000
+    same = rng.uniform(0.01, 0.2, size=80)
+    assert auroc_mann_whitney(same, same.copy()) == 0.5
+
+    # Cluster bootstrap CI brackets sample mean cleanly
+    lo, hi = episode_cluster_bootstrap_ci([0.80, 0.82, 0.85, 0.83, 0.84, 0.81], n_boot=500, seed=42)
+    assert lo < 0.825 < hi
+
+    synchronize_device("cpu")
+    h_on = [{"step": 1, "eff_rank_h": 10.0, "eff_rank_z": 12.0, "forward_mse": 0.3}]
+    h_off = [{"step": 1, "eff_rank_h": 5.0, "eff_rank_z": 11.0, "forward_mse": 0.3}]
+    h_naive = [{"step": 1, "eff_rank_h": 2.0, "eff_rank_z": 3.0, "forward_mse": 0.05}]
+    fig3 = plot_batchnorm_lie_and_ablation(h_on, h_off, tmp_path / "bn3.png", history_naive=h_naive)
+    assert fig3.exists()

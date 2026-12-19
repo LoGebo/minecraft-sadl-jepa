@@ -47,7 +47,7 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description="Auto-build 3D Minecraft Arena and collect SADL HDF5")
     parser.add_argument("--uri", default="ws://127.0.0.1:8765")
     parser.add_argument("--output", default="data/minecraft_arena.h5")
-    parser.add_argument("--episodes", type=int, default=225)
+    parser.add_argument("--episodes", type=int, default=150)
     parser.add_argument("--steps", type=int, default=240)
     parser.add_argument("--skip-collect", action="store_true", help="Only build arena + save preview PNG")
     args = parser.parse_args()

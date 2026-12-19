@@ -35,6 +35,16 @@ from .protocol import (
 )
 
 
+def synchronize_device(device: str) -> None:
+    """Block until queued GPU kernels complete so wall-clock timings are exact."""
+    import torch
+
+    if device.startswith("cuda") and torch.cuda.is_available():
+        torch.cuda.synchronize()
+    elif device == "mps" and hasattr(torch, "mps") and torch.backends.mps.is_available():
+        torch.mps.synchronize()
+
+
 @dataclass
 class SurpriseCalibrator:
     """Empirical null distribution calibrator turning raw latent MSE into z-scores & p-values."""
@@ -362,11 +372,13 @@ async def run_live_goal_demo(
                 act_t = torch.from_numpy(act_seq).unsqueeze(0).to(device)  # (1, H, action_dim)
 
                 info = {"pixels": px_t, "action": act_t, "goal": goal_tensor}
+                synchronize_device(device)
                 t_solve = time.perf_counter()
                 with torch.inference_mode():
                     plan_norm = model.get_action(info, horizon=horizon)  # (1, horizon, action_dim)
-                solve_ms = (time.perf_counter() - t_solve) * 1000.0
                 plan_np = plan_norm[0].detach().cpu().numpy()  # (horizon, frameskip * 4)
+                synchronize_device(device)
+                solve_ms = (time.perf_counter() - t_solve) * 1000.0
 
             for h_idx in range(min(execute_steps_per_replan, horizon)):
                 raw_grouped = (

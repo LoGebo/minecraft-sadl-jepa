@@ -98,7 +98,7 @@ class SmoothExplorationPolicy:
 
 async def collect_dataset(
     output_h5: str | Path,
-    num_episodes: int = 200,
+    num_episodes: int = 150,
     steps_per_episode: int = 240,
     img_size: int = 224,
     uri: str = "ws://127.0.0.1:8765",

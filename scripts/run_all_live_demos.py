@@ -295,6 +295,7 @@ async def run_suite(
                 seed=456,
             )
             steps = res["steps"]
+            pre_wall = [s for s in steps if s["step"] < 36]
             window_after = [s for s in steps if 36 <= s["step"] <= 42]
             peak = max(window_after, key=lambda s: s["residual"]) if window_after else None
             results["scenes"]["surprise_wall"] = {
@@ -302,6 +303,8 @@ async def run_suite(
                 "null_mean": res["null_mean"],
                 "null_std": res["null_std"],
                 "peak_post_wall_step": peak,
+                "pre_glitch_min_p": min((s["p_value"] for s in pre_wall), default=1.0),
+                "pre_glitch_false_alerts_p01": sum(1 for s in pre_wall if s["p_value"] <= 0.01),
                 "video_path": res["video_path"],
             }
         finally:

@@ -22,7 +22,6 @@ ml = [
     "torch>=2.4.0",
     "einops>=0.8.0",
     "transformers>=4.46.0",
-    "scikit-learn>=1.5.0",
 ]
 dev = [
     "pytest>=8.0.0",

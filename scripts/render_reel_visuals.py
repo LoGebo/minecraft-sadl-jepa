@@ -21,9 +21,11 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List
 
+import imageio_ffmpeg
 import matplotlib
 
 matplotlib.use("Agg")
+import imageio_ffmpeg
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -43,7 +45,7 @@ SLATE = "#64748B"
 def _encode_frames_to_mp4(frame_dir: Path, output_mp4: Path, fps: int = 30) -> None:
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
-        "ffmpeg",
+        imageio_ffmpeg.get_ffmpeg_exe(),
         "-y",
         "-framerate",
         str(fps),
@@ -143,10 +145,17 @@ def render_batchnorm_lie_animation(export_root: Path, output_mp4: Path, fps: int
     print(f"[OK] Rendered {output_mp4}")
 
 
-def render_latent_map_3d_animation(export_root: Path, output_mp4: Path, fps: int = 30, seconds: float = 8.0) -> None:
+def render_latent_map_3d_animation(
+    export_root: Path,
+    output_mp4: Path,
+    fps: int = 30,
+    seconds: float = 8.0,
+    stress_json: Path | None = None,
+) -> None:
     pca_on = json.loads((export_root / "sadl_on" / "manim_pca_3d.json").read_text(encoding="utf-8"))
     summary_p = export_root / "sadl_on" / "eval_summary.json"
     summary = json.loads(summary_p.read_text(encoding="utf-8")) if summary_p.exists() else {}
+    stress = json.loads(stress_json.read_text(encoding="utf-8")) if (stress_json and stress_json.exists()) else {}
 
     pts = np.asarray(pca_on["pca_xyz"], dtype=np.float32)
     mc_x = np.asarray(pca_on["mc_x"], dtype=np.float32)
@@ -154,12 +163,15 @@ def render_latent_map_3d_animation(export_root: Path, output_mp4: Path, fps: int
     # Color continuously by angular bearing inside the Minecraft arena (no GPS was seen in training!)
     angle_hue = np.arctan2(mc_z, mc_x)
 
-    r2 = summary.get("linear_probe_r2", {})
-    r2_x = r2.get("x")
-    r2_z = r2.get("z")
-    r2_yaw = 0.5 * (r2["sin_yaw"] + r2["cos_yaw"]) if ("sin_yaw" in r2 and "cos_yaw" in r2) else None
+    st_on = stress.get("arms", {}).get("sadl_on", {})
+    ph = st_on.get("probe_h_pre_bn") or summary.get("linear_probe_r2_h_pre_bn") or {}
+    r2_x = ph.get("x")
+    r2_z = ph.get("z")
+    r2_yaw = ph.get("yaw_mean") or (
+        0.5 * (ph["sin_yaw"] + ph["cos_yaw"]) if ("sin_yaw" in ph and "cos_yaw" in ph) else None
+    )
     subtitle = (
-        f"Probe z sin GPS: R²(yaw)={r2_yaw:.2f} | R²(x)={r2_x:.2f} | R²(z)={r2_z:.2f}"
+        f"Probe h (sin GPS): R²(yaw)={r2_yaw:.2f} | R²(x)={r2_x:.2f} | R²(z)={r2_z:.2f}"
         if (r2_yaw is not None and r2_x is not None and r2_z is not None)
         else "Espacio latente 3D (PCA) coloreado por posición real en Minecraft"
     )
@@ -211,35 +223,46 @@ def render_latent_map_3d_animation(export_root: Path, output_mp4: Path, fps: int
     print(f"[OK] Rendered {output_mp4}")
 
 
-def render_verified_scoreboard(export_root: Path, output_png: Path) -> None:
+def render_verified_scoreboard(export_root: Path, output_png: Path, stress_json: Path | None = None) -> None:
     summary = json.loads((export_root / "all_arms_summary.json").read_text(encoding="utf-8"))
+    stress = json.loads(stress_json.read_text(encoding="utf-8")) if (stress_json and stress_json.exists()) else {}
+    st_arms = stress.get("arms", {})
     arms = ["sadl_on", "sadl_off", "naive_no_reg"]
     labels = {"sadl_on": "SADL ON (Oficial)", "sadl_off": "SADL OFF (LeWM)", "naive_no_reg": "Naive (Sin Reg)"}
 
     fig = plt.figure(figsize=(10.8, 19.2), dpi=100, facecolor=BG)
     fig.text(0.08, 0.82, "RESULTADOS VERIFICADOS", color=TEXT, fontsize=31, fontweight="bold")
-    fig.text(0.08, 0.79, "Minecraft Java 3D · 36,150 frames · Split estricto por episodio", color=MUTED, fontsize=15)
+    fig.text(0.08, 0.79, "Minecraft Java 3D · 36,150 frames · Split estricto 135/15 eps", color=MUTED, fontsize=15)
 
     y = 0.71
     for arm in arms:
         if arm not in summary:
             continue
         s = summary[arm]
+        st = st_arms.get(arm, {})
         col = GREEN if arm == "sadl_on" else (RED if arm == "sadl_off" else SLATE)
-        p = s["linear_probe_r2"]
-        ph = s.get("linear_probe_r2_h_pre_bn", {})
+        p = st.get("probe_z_post_bn") or s["linear_probe_r2"]
+        ph = st.get("probe_h_pre_bn") or s.get("linear_probe_r2_h_pre_bn", {})
+        rk_h = st.get("eff_rank_h", s["val_eff_rank_h"])
+        rk_z = st.get("eff_rank_z", s["val_eff_rank_z"])
+        mse_k1 = st.get("rollout_mse", {}).get("k=1", s["rollout_mse_k1"])
+        copy_k1 = st.get("copy_last_mse", {}).get("k=1", s["copy_last_baseline_mse"])
+        as_auroc = st.get("action_swap_auroc")
         fig.text(0.08, y, labels[arm], color=col, fontsize=22, fontweight="bold")
         fig.text(
             0.08,
             y - 0.032,
-            f"Eff. Rank h={s['val_eff_rank_h']}  |  z={s['val_eff_rank_z']}  |  Rollout MSE={s['rollout_mse_k1']} (copy={s['copy_last_baseline_mse']})",
+            f"Eff. Rank h={rk_h}  |  z={rk_z}  |  Rollout k=1: {mse_k1} (copy={copy_k1})",
             color=TEXT,
             fontsize=14,
         )
+        tp_auc = st.get("tp_auroc", s["tp_glitch_auroc"])
+        tp_tpr = st.get("tp_tpr_at_5pct", s["tp_glitch_tpr_at_5pct"])
+        as_str = f"  |  Action-Swap AUROC={as_auroc}" if as_auroc is not None else ""
         fig.text(
             0.08,
             y - 0.060,
-            f"Probe z: R²(x)={p['x']}  R²(z)={p['z']}  |  /tp AUROC={s['tp_glitch_auroc']}  TPR@5%={s['tp_glitch_tpr_at_5pct']}",
+            f"/tp AUROC={tp_auc}  TPR@5%={tp_tpr}{as_str}",
             color=MUTED,
             fontsize=13.5,
         )
@@ -247,7 +270,7 @@ def render_verified_scoreboard(export_root: Path, output_png: Path) -> None:
             fig.text(
                 0.08,
                 y - 0.084,
-                f"Probe h (pre-BN): R²(x)={ph['x']}  R²(z)={ph['z']}",
+                f"Probe h (135 eps): R²(x)={ph['x']:.2f}  R²(z)={ph['z']:.2f}  R²(yaw)={ph.get('yaw_mean', 0.5*(ph['sin_yaw']+ph['cos_yaw'])):.2f}",
                 color=CYAN,
                 fontsize=13,
             )
@@ -260,17 +283,22 @@ def render_verified_scoreboard(export_root: Path, output_png: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Render 1080x1920 reel animations from Colab exports")
+    parser = argparse.ArgumentParser(description="Render 1080x1920 reel animations from Colab exports or data/logs")
     parser.add_argument("--exports", default="exports")
+    parser.add_argument("--logs", default="data/logs")
     parser.add_argument("--out", default="outputs")
     args = parser.parse_args()
 
     exp = Path(args.exports)
+    logs = Path(args.logs)
+    src = exp if (exp / "all_arms_summary.json").exists() else logs
     out = Path(args.out)
-    render_batchnorm_lie_animation(exp, out / "anim_batchnorm_lie.mp4")
-    render_latent_map_3d_animation(exp, out / "anim_latent_map_3d.mp4")
-    if (exp / "all_arms_summary.json").exists():
-        render_verified_scoreboard(exp, out / "scoreboard_verified.png")
+    stress_json = logs / "stress_tests.json"
+    render_batchnorm_lie_animation(src, out / "anim_batchnorm_lie.mp4")
+    if (src / "sadl_on" / "manim_pca_3d.json").exists():
+        render_latent_map_3d_animation(src, out / "anim_latent_map_3d.mp4", stress_json=stress_json)
+    if (src / "all_arms_summary.json").exists():
+        render_verified_scoreboard(src, out / "scoreboard_verified.png", stress_json=stress_json)
 
 
 if __name__ == "__main__":

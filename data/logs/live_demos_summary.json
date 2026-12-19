@@ -223,6 +223,8 @@
         "p_value": 0.005,
         "is_glitch_step": true
       },
+      "pre_glitch_min_p": 0.05,
+      "pre_glitch_false_alerts_p01": 0,
       "video_path": "outputs/live_surprise_wall.mp4"
     },
     "portal_goal_sadl_off": {

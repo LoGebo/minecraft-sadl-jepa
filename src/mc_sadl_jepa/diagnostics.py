@@ -55,46 +55,83 @@ def compute_effective_rank(features: np.ndarray, eps: float = 1e-12) -> float:
     return float(np.exp(entropy))
 
 
+def fit_episode_disjoint_ridge_probe(
+    train_features: np.ndarray,
+    train_states: np.ndarray,
+    val_features: np.ndarray,
+    val_states: np.ndarray,
+    ridge: float = 1e-2,
+) -> Dict[str, float]:
+    """Closed-form Ridge linear probe fitted strictly on train episodes and evaluated on val episodes."""
+    x_tr = np.asarray(train_features, dtype=np.float64)
+    x_va = np.asarray(val_features, dtype=np.float64)
+    x_tr_b = np.concatenate([x_tr, np.ones((x_tr.shape[0], 1))], axis=1)
+    x_va_b = np.concatenate([x_va, np.ones((x_va.shape[0], 1))], axis=1)
+    reg = np.eye(x_tr_b.shape[1]) * ridge
+    reg[-1, -1] = 0.0
+    gram_inv = np.linalg.inv(x_tr_b.T @ x_tr_b + reg) @ x_tr_b.T
+
+    yaw_tr = np.deg2rad(train_states[:, 3].astype(np.float64))
+    yaw_va = np.deg2rad(val_states[:, 3].astype(np.float64))
+    pairs = [
+        ("x", train_states[:, 0].astype(np.float64), val_states[:, 0].astype(np.float64)),
+        ("z", train_states[:, 2].astype(np.float64), val_states[:, 2].astype(np.float64)),
+        ("sin_yaw", np.sin(yaw_tr), np.sin(yaw_va)),
+        ("cos_yaw", np.cos(yaw_tr), np.cos(yaw_va)),
+    ]
+    out: Dict[str, float] = {}
+    for name, y_tr, y_va in pairs:
+        pred = x_va_b @ (gram_inv @ y_tr)
+        ss_res = float(np.sum((y_va - pred) ** 2))
+        ss_tot = float(np.sum((y_va - y_va.mean()) ** 2)) + 1e-12
+        out[name] = round(1.0 - ss_res / ss_tot, 4)
+    out["yaw_mean"] = round(0.5 * (out["sin_yaw"] + out["cos_yaw"]), 4)
+    return out
+
+
 def compute_linear_probe_r2(
     latents: np.ndarray,
     states: np.ndarray,
     train_frac: float = 0.8,
     ridge: float = 1e-2,
+    episode_ids: Optional[np.ndarray] = None,
 ) -> Dict[str, float]:
     """Closed-form Ridge linear probe testing whether pixels-only latents encode real
-    Minecraft 3D pose `(x, z, sin(yaw), cos(yaw))` without ever seeing coordinates!
+    Minecraft 3D pose `(x, z, sin(yaw), cos(yaw))` without ever seeing coordinates.
+
+    Pass `episode_ids` to enforce strict episode-disjoint train/val splitting (zero leakage).
     """
-    n = latents.shape[0]
-    split = max(2, int(n * train_frac))
-    x_tr, x_va = latents[:split].astype(np.float64), latents[split:].astype(np.float64)
-
-    # Targets: x, z, sin(yaw), cos(yaw)
-    yaw_rad = np.deg2rad(states[:, 3].astype(np.float64))
-    targets = {
-        "pos_x": states[:, 0].astype(np.float64),
-        "pos_z": states[:, 2].astype(np.float64),
-        "sin_yaw": np.sin(yaw_rad),
-        "cos_yaw": np.cos(yaw_rad),
+    if episode_ids is not None:
+        ep = np.asarray(episode_ids)
+        uniq = np.unique(ep)
+        split_ep = max(1, int(len(uniq) * train_frac))
+        tr_mask = np.isin(ep, uniq[:split_ep])
+        va_mask = ~tr_mask
+        res = fit_episode_disjoint_ridge_probe(
+            latents[tr_mask], states[tr_mask], latents[va_mask], states[va_mask], ridge=ridge
+        )
+    else:
+        n = latents.shape[0]
+        split = max(2, int(n * train_frac))
+        res = fit_episode_disjoint_ridge_probe(
+            latents[:split], states[:split], latents[split:], states[split:], ridge=ridge
+        )
+    scores = {
+        "pos_x": res["x"],
+        "pos_z": res["z"],
+        "sin_yaw": res["sin_yaw"],
+        "cos_yaw": res["cos_yaw"],
     }
-
-    # Add bias column
-    x_tr_b = np.concatenate([x_tr, np.ones((x_tr.shape[0], 1))], axis=1)
-    x_va_b = np.concatenate([x_va, np.ones((x_va.shape[0], 1))], axis=1)
-    d_b = x_tr_b.shape[1]
-    reg = np.eye(d_b) * ridge
-    reg[-1, -1] = 0.0
-    gram_inv = np.linalg.inv(x_tr_b.T @ x_tr_b + reg) @ x_tr_b.T
-
-    scores: Dict[str, float] = {}
-    for name, y in targets.items():
-        y_tr, y_va = y[:split], y[split:]
-        w = gram_inv @ y_tr
-        pred = x_va_b @ w
-        ss_res = float(np.sum((y_va - pred) ** 2))
-        ss_tot = float(np.sum((y_va - y_va.mean()) ** 2)) + 1e-12
-        scores[name] = round(1.0 - ss_res / ss_tot, 4)
     scores["mean_r2"] = round(float(np.mean(list(scores.values()))), 4)
     return scores
+
+
+def auroc_mann_whitney(pos_scores: np.ndarray, neg_scores: np.ndarray) -> float:
+    """Exact tie-corrected Mann-Whitney U AUROC (no sklearn required)."""
+    pos = np.asarray(pos_scores, dtype=np.float64)
+    neg = np.asarray(neg_scores, dtype=np.float64)
+    diff = pos[:, None] - neg[None, :]
+    return round(float((np.sum(diff > 0) + 0.5 * np.sum(diff == 0)) / max(1, diff.size)), 4)
 
 
 def compute_surprise_auroc_and_fpr(
@@ -105,22 +142,34 @@ def compute_surprise_auroc_and_fpr(
     """Compute exact Mann-Whitney AUROC + empirical FPR@alpha (no sklearn required)."""
     norm = np.asarray(normal_scores, dtype=np.float64)
     gl = np.asarray(glitch_scores, dtype=np.float64)
-    # Pairwise comparison for exact AUROC
-    diff = gl[:, None] - norm[None, :]
-    auroc = float((np.sum(diff > 0) + 0.5 * np.sum(diff == 0)) / max(1, diff.size))
+    auroc = auroc_mann_whitney(gl, norm)
 
-    # Split normal into calibration half / held-out test half to verify true FPR@alpha!
     half = max(1, len(norm) // 2)
     cal, test_norm = norm[:half], norm[half:]
     thresh = float(np.quantile(cal, 1.0 - alpha))
     fpr_at_alpha = float(np.mean(test_norm >= thresh)) if len(test_norm) > 0 else 0.0
     tpr_at_alpha = float(np.mean(gl >= thresh)) if len(gl) > 0 else 0.0
     return {
-        "auroc": round(auroc, 4),
+        "auroc": auroc,
         "threshold": round(thresh, 6),
         "fpr_at_5pct": round(fpr_at_alpha, 4),
         "tpr_at_5pct": round(tpr_at_alpha, 4),
     }
+
+
+def episode_cluster_bootstrap_ci(
+    episode_values: List[float],
+    n_boot: int = 2000,
+    seed: int = 3072,
+    alpha: float = 0.05,
+) -> Tuple[float, float]:
+    """Nonparametric cluster bootstrap 95% CI resampling held-out episodes with replacement."""
+    vals = np.asarray(episode_values, dtype=np.float64)
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(vals), size=(n_boot, len(vals)))
+    means = vals[idx].mean(axis=1)
+    lo, hi = np.quantile(means, [alpha / 2.0, 1.0 - alpha / 2.0])
+    return round(float(lo), 4), round(float(hi), 4)
 
 
 def export_pca_3d_for_manim(
@@ -155,15 +204,20 @@ def plot_batchnorm_lie_and_ablation(
     history_sadl_on: List[Dict[str, Any]],
     history_sadl_off: List[Dict[str, Any]],
     save_path: str | Path,
+    history_naive: Optional[List[Dict[str, Any]]] = None,
 ) -> Path:
-    """Plot 'La Mentira de BatchNorm': pre-BN encoder effective rank `h` vs post-BN `z`."""
+    """Plot 'La Mentira de BatchNorm': pre-BN encoder effective rank `h` vs post-BN `z` across up to 3 arms."""
     _apply_dark_style()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.2), dpi=180)
 
-    for hist, label_prefix, col_h, col_z in (
-        (history_sadl_off, "SADL OFF (Solo SIGReg)", "#EF4444", "#FCA5A5"),
-        (history_sadl_on, "SADL ON (Oficial zju3dv)", "#22C55E", "#86EFAC"),
-    ):
+    series = [
+        (history_sadl_off, "SADL OFF (SIGReg only)", "#EF4444", "#FCA5A5"),
+        (history_sadl_on, "SADL ON (Official zju3dv)", "#22C55E", "#86EFAC"),
+    ]
+    if history_naive:
+        series.append((history_naive, "Naive No-Reg (Collapsed)", "#A855F7", "#D8B4FE"))
+
+    for hist, label_prefix, col_h, col_z in series:
         if not hist:
             continue
         steps = [r["step"] for r in hist]
