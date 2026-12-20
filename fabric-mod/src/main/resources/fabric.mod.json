@@ -4,7 +4,7 @@
   "version": "${version}",
   "name": "MC JEPA Bridge (zju3dv/SADL)",
   "description": "Tick-locked localhost WebSocket bridge exposing 224x224 framebuffer capture and continuous 4D [forward, strafe, dyaw, dpitch] control for JEPA World Models.",
-  "authors": ["geboou"],
+  "authors": ["LoGebo"],
   "license": "MIT",
   "environment": "client",
   "entrypoints": {

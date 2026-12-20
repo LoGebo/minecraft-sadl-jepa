@@ -7,6 +7,8 @@ name = "mc-sadl-jepa"
 version = "0.1.0"
 description = "Run official zju3dv/SADL (LeWM + SADL + INTACT) JEPA World Models live inside real 3D Minecraft Java Edition"
 readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "LoGebo" }]
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26.0",
@@ -26,6 +28,9 @@ ml = [
 dev = [
     "pytest>=8.0.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/LoGebo/minecraft-sadl-jepa"
 
 [tool.setuptools.packages.find]
 where = ["src"]
