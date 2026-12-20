@@ -11,6 +11,7 @@ Inputs (checked in `data/logs/` and `data/`):
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 
@@ -26,12 +27,15 @@ def _ci(pair, nd: int = 2) -> str:
     return f"`[{pair[0]:.{nd}f}, {pair[1]:.{nd}f}]`"
 
 
+def _sign_test_two_sided_p(k: int, n: int) -> float:
+    m = min(k, n - k)
+    return min(1.0, 2.0 * sum(math.comb(n, i) for i in range(m + 1)) / (2**n))
+
+
 def generate_results(root: Path) -> Path:
     ds_rep = json.loads((root / "data" / "minecraft_arena.report.json").read_text(encoding="utf-8"))
     stress_path = root / "data" / "logs" / "stress_tests.json"
-    live_path = root / "outputs" / "live_demos_summary.json"
-    if not live_path.exists():
-        live_path = root / "data" / "logs" / "live_demos_summary.json"
+    live_path = root / "data" / "logs" / "live_demos_summary.json"
 
     st = json.loads(stress_path.read_text(encoding="utf-8"))
     proto = st["protocol"]
@@ -87,8 +91,8 @@ def generate_results(root: Path) -> Path:
     na_s = st_arms["naive_no_reg"]
     rank_ratio = on_s["eff_rank_h"] / max(off_s["eff_rank_h"], 1e-9)
     lines += [
-        f"**Key offline takeaways:**",
-        f"- **Pre-BN capacity gap (non-overlapping 95% CIs):** Because `BatchNorm1d` equalizes per-dimension variances, it mechanically raises eigenvalue entropy on `z` (`sadl_off` reads `z = {off_s['eff_rank_z']}` even while `h = {off_s['eff_rank_h']}`). Comparing identical architectures pre-BN (`h` vs `h`), SADL raises encoder effective rank by **{rank_ratio:.2f}× (`{off_s['eff_rank_h']} → {on_s['eff_rank_h']}`)** with non-overlapping 15-episode cluster bootstrap CIs (`[6.03, 7.26]` vs `[17.66, 26.21]`), while `naive_no_reg` collapses to **`{na_s['eff_rank_h']}`** (`[2.57, 3.87]`).",
+        "**Key offline takeaways:**",
+        f"- **Pre-BN capacity gap (non-overlapping 95% CIs):** Because `BatchNorm1d` equalizes per-dimension variances, it mechanically raises eigenvalue entropy on `z` (`sadl_off` reads `z = {off_s['eff_rank_z']}` even while `h = {off_s['eff_rank_h']}`). Comparing identical architectures pre-BN (`h` vs `h`), SADL raises encoder effective rank by **{rank_ratio:.2f}× (`{off_s['eff_rank_h']} → {on_s['eff_rank_h']}`)** with non-overlapping 15-episode cluster bootstrap CIs ({_ci(off_s['eff_rank_h_ci95'], 2)} vs {_ci(on_s['eff_rank_h_ci95'], 2)}), while `naive_no_reg` collapses to **`{na_s['eff_rank_h']}`** ({_ci(na_s['eff_rank_h_ci95'], 2)}).",
         f"- **Zero-GPS spatial emergence over Random-Init ViT (zero CI overlap):** On identical 135-train / 15-val splits, `sadl_on` pre-BN `h` jumps over `untrained_random_vit` by **`+{on_s['probe_h_pre_bn']['x'] - rv['x']:.3f}`** on `x` (`{rv['x']:.3f} → {on_s['probe_h_pre_bn']['x']:.3f}`), **`+{on_s['probe_h_pre_bn']['z'] - rv['z']:.3f}`** on `z` (`{rv['z']:.3f} → {on_s['probe_h_pre_bn']['z']:.3f}`, **>3×**), and **`+{on_s['probe_h_pre_bn']['yaw_mean'] - rv['yaw_mean']:.3f}`** on `yaw` (`{rv['yaw_mean']:.3f} → {on_s['probe_h_pre_bn']['yaw_mean']:.3f}`), also outperforming `sadl_off` pre-BN `h` on all three pose axes (`R²(z)`: **`{on_s['probe_h_pre_bn']['z']:.3f}`** vs `{off_s['probe_h_pre_bn']['z']:.3f}`).",
         f"- **Why `sadl_off` still performs strongly in this room:** A static 30×30 arena has a 3-DOF pose manifold `(x, z, yaw)`, so `eff_rank(h) = {off_s['eff_rank_h']}` is not yet rank-starved for single-room navigation; `naive_no_reg` (`{na_s['eff_rank_h']}`) crosses the collapse cliff and fails live control (`0/3`).",
         "",
@@ -98,7 +102,7 @@ def generate_results(root: Path) -> Path:
         "",
         "### 3.1 Multi-Step Autoregressive Rollouts & Action-Counterfactual Sensitivity",
         "",
-        "Proves the predictor genuinely uses action `a_t` rather than extrapolating visual momentum (`z_t - z_{t-1}`): commanding `a_t = 0` matches the stationary `copy_last` baseline (`0.21656` vs `0.21633`), whereas swapping real actions for cross-episode shuffled actions explodes `k=1` MSE by **`23.4×`** (`sadl_on`) and **`29.1×`** (`sadl_off`):",
+        f"Proves the predictor genuinely uses action `a_t` rather than extrapolating visual momentum (`z_t - z_{{t-1}}`): commanding `a_t = 0` matches the stationary `copy_last` baseline (`{on_s['counterfactual_zero_action_mse']['k=1']:.5f}` vs `{on_s['copy_last_mse']['k=1']:.5f}`), whereas swapping real actions for cross-episode shuffled actions increases `k=1` MSE by **`{on_s['k1_shuffled_over_real_ratio']:.1f}×`** (`sadl_on`) and **`{off_s['k1_shuffled_over_real_ratio']:.1f}×`** (`sadl_off`):",
         "",
         "| Arm | Real `k=1` | Real `k=3` | Real `k=5` (95% CI) | `k=5` Gain vs Copy-Last | Zero-Action `k=1` | Shuffled-Action `k=1` | Shuffled / Real (`k=1`) |",
         "|---|---:|---:|---:|---:|---:|---:|---:|",
@@ -138,9 +142,9 @@ def generate_results(root: Path) -> Path:
         sc = live.get("scenes", {})
 
         lines += [
-            f"## 4. Live In-Game Minecraft 3D Control (Synchronized MPS: `{lat['median_ms']:.1f} ms` median / `{lat['median_hz']:.1f} Hz`)",
+            f"## 4. Live In-Game Minecraft 3D Control (Compute-Only MPS: `{lat['median_ms']:.1f} ms` median / `{lat['median_hz']:.1f} Hz`)",
             "",
-            f"- **Synchronized inference benchmark (`sadl_on`, Apple Silicon MPS):** `torch.mps.synchronize()` before & after `model.get_action(horizon=5) + .cpu()` (`{lat['warmup']}` warmup, `{lat['iters']}` timed) → **`{lat['median_ms']:.2f} ms` median** (`mean {lat['mean_ms']:.2f} ms`, `p95 {lat['p95_ms']:.2f} ms`, **`{lat['median_hz']:.1f} Hz`**). Because INTACT executes `3` macro-steps (`6` ticks = `300 ms`) per replan, local MPS inference runs **>5× faster than real-time**.",
+            f"- **Synchronized compute-only inference benchmark (`sadl_on`, Apple Silicon MPS):** `torch.mps.synchronize()` before & after `model.get_action(horizon=5) + .cpu()` (`{lat['warmup']}` warmup, `{lat['iters']}` timed; excludes WebSocket RPC and frame capture) → **`{lat['median_ms']:.2f} ms` median** (`mean {lat['mean_ms']:.2f} ms`, `p95 {lat['p95_ms']:.2f} ms`, **`{lat['median_hz']:.1f} Hz`**). Because INTACT executes `3` macro-steps (`6` ticks = `300 ms`) per replan, local MPS model compute runs **>5× faster than the 300 ms replan budget**.",
             "- **4-Arm Portal benchmark:** Each arm spawns at the **exact same 3 starting poses facing away from the Nether Portal** (`13.60`, `13.66`, and `8.52` blocks away), given only `goals/portal.png` (no GPS, no reward), executed for `210` ticks (`35` replans). Success criterion: reach within `≤ 3.5` blocks (`3/3` vs `0/3` corresponds to two-sided Fisher exact `p = 0.10`, one-sided `p = 0.05` at `n = 3` trials/arm).",
             "",
             "| Controller (Live in Minecraft 1.21.1) | Success Rate (`≤ 3.5` blk) | Mean Min Dist (blk) | Mean Final Dist (blk) | Trial Min Distances (blk) |",
@@ -247,7 +251,7 @@ def generate_results(root: Path) -> Path:
             f"To stress-test v1 limitations—randomized landmark positions, non-Euclidean obstacle detours, scale-invariant capacity, and larger live sample size—we recorded a second dataset (`data/minecraft_dynamic_v2.h5`, backed up externally) and trained both official arms (`sadl_on_v2` vs `sadl_off_v2` / LeWM) from scratch for **`3,000` steps** on an **NVIDIA A100-SXM4-80GB** (`batch = 256`, `BF16` FlashAttention-2, seed `{v2p['seed']}`, strict `{v2p['train_episodes']} train / {v2p['val_episodes']} val` episode split):",
             "",
             f"- **Dynamic v2 dataset provenance (`data/minecraft_dynamic_v2.report.json`; v2 training curves/configs archived in `data/logs/v2_sadl_*`):** `{v2_ds.get('num_episodes', 300)}` episodes × `{v2_ds.get('min_ep_len', 181)}` frames = **`{v2_ds.get('total_frames', 54300):,}` real 3D RGB frames** (`{v2_ds.get('img_size', 224)}×{v2_ds.get('img_size', 224)}`, pre-HUD, `{v2_ds.get('size_mb', 3520.57)} MiB`, SHA256 `{v2a.get('sha256', '')}`). Balanced across 1/2/3 randomized 2×2 obsidian pillars (`{v2a.get('pillar_counts_1_2_3', [])}`), randomized Gold Tower corners (`172/289` unique corners across the 270 training episodes, `182/289` across all 300), and 3 Minecraft lighting ticks (`1000 / 6000 / 12000` → `{v2a.get('lighting_counts_1k_6k_12k', [])}`). Integrity audit: **`{v2a.get('frozen_episodes_lt_0_5_blk', 0)}` frozen/paused episodes** (`min_disp = {v2a.get('min_disp_blk', 2.83)}` blk, `median_disp = {v2a.get('median_disp_blk', 10.18)}` blk), `{v2_ds.get('non_monotonic_episodes', 0)}` non-monotonic episodes, `{v2_ds.get('dropped_tick_gaps', 7)}` dropped tick gaps.",
-            "- **Anti-pause Fabric bridge fix:** Upgraded `McJepaBridgeMod.java` with automatic pause-screen dismissal (`client.setScreen(null)`) plus `pauseOnLostFocus:false` so long autonomous runs never stall.",
+            "- **Anti-pause setup:** Upgraded `McJepaBridgeMod.java` with automatic pause-screen dismissal (`client.setScreen(null)`), paired with `pauseOnLostFocus:false` in Minecraft `options.txt` so long autonomous runs do not stall when window focus changes.",
             "",
             "### 6.1 Scale-Invariant Correlation Effective Rank & High-DOF Probes",
             "",
@@ -321,13 +325,13 @@ def generate_results(root: Path) -> Path:
         lines += [
             "### 6.3 Paired `n = 24` Live Dynamic Obstacle Benchmark (`SADL v2` vs `LeWM v2`) & 4-Controller Ablation",
             "",
-            "On 1–3 pillar dynamic layouts (`6–18` blk geodesic detours), official short-horizon `INTACT Direct` (`0/12`) and short-horizon `ARPredictor + D_θ CEM` (`0/12`) fail because at `frameskip = 2` a single forward macro-step moves only `0.23` blocks while yaw turns shift the full FOV, letting short-horizon optimization exploit yaw uncertainty instead of advancing. To evaluate frozen representation quality on live closed-loop obstacle navigation without fine-tuning either backbone, we train an identical lightweight **frozen-representation Behavioral Cloning (BC) & Arrival Brake readout** (`LatentPolicyHead` in `src/mc_sadl_jepa/policy_v2.py`, trained via Smooth-L1 on privileged training-split A*/Approach actions + BCE on GPS-labeled arrival `dist ≤ 4.0 & |yaw_err| ≤ 65°`, bypassing `ARPredictor` at inference; checkpoint selected on the 30-ep val split with held-out brake AUROC = "
+            f"On 1–3 pillar dynamic layouts (`6–18` blk geodesic detours), official short-horizon `INTACT Direct` (`{ab['intact_direct']['final_success_count']}/{ab['intact_direct']['n_trials']}`) and short-horizon `ARPredictor + D_θ CEM` (`{ab['cem_cold']['final_success_count']}/{ab['cem_cold']['n_trials']}`) fail because at `frameskip = 2` a single forward macro-step moves only `0.23` blocks while yaw turns shift the full FOV, letting short-horizon optimization exploit yaw uncertainty instead of advancing. To evaluate frozen representation quality on live closed-loop obstacle navigation without fine-tuning either backbone, we train an identical lightweight **frozen-representation Behavioral Cloning (BC) & Arrival Brake readout** (`LatentPolicyHead` in `src/mc_sadl_jepa/policy_v2.py`, trained via Smooth-L1 on privileged training-split A*/Approach actions + BCE on GPS-labeled arrival `dist ≤ 4.0 & |yaw_err| ≤ 65°`, bypassing `ARPredictor` at inference; checkpoint selected on the 30-ep validation split with validation-split brake AUROC = "
             + (
-                f"`{pol_m['sadl_on_v2']['val_brake_auroc']:.4f}` for `sadl_on_v2`, `{pol_m['sadl_off_v2']['val_brake_auroc']:.4f}` for `sadl_off_v2`"
+                f"`{pol_m['sadl_on_v2']['val_brake_auroc']:.4f}` for `sadl_on_v2`, `{pol_m['sadl_off_v2']['val_brake_auroc']:.4f}` for `sadl_off_v2`; note both calibrated thresholds hit the `{pol_m['sadl_on_v2']['calibrated_p_stop']:.2f}` lower bound of the `[0.55, 0.90]` calibration grid"
                 if pol_m
                 else "`> 0.93`"
             )
-            + ") paired with pure-visual `D_θ` 360° re-orientation search (`visual_search_360`), running at `~22.5 ms` (`~44 Hz`) on MPS with zero GPS at inference.",
+            + f") paired with pure-visual `D_θ` 360° re-orientation search (`visual_search_360`), with compute-only policy latency `{a_on['median_solve_ms']:.1f}–{a_off['median_solve_ms']:.1f} ms` (`~44 Hz`, excluding WebSocket RPC & capture) on MPS and zero GPS at inference.",
             "",
             "**A. Paired `n = 24` Unseen Dynamic Layouts (Novel 1–3 Pillar / Tower / Lighting / Spawn Combinations; `15/24` Share an Exact Training Tower Corner, Max Nearest-Train Dist `1.0` blk; 15/24 Occluded):**",
             "",
@@ -345,10 +349,10 @@ def generate_results(root: Path) -> Path:
             )
         lines += [
             "",
-            f"- **Statistical verdict (`SADL v2` vs `LeWM v2`):** On binary parked success (`≤ 4.5` blk), the two arms tie (`{a_on['final_success_count']}/{a_on['n_trials']}` vs `{a_off['final_success_count']}/{a_off['n_trials']}`, discordant `{pr['mcnemar_sadl_only_wins']} vs {pr['mcnemar_lewm_only_wins']}`, exact McNemar **`p = {pr['mcnemar_exact_p']:.4f}`**). On continuous final proximity to the Gold Tower, `sadl_on_v2` finishes closer on **`{pr['paired_final_dist_sadl_closer_count']}/{a_on['n_trials']}` paired layouts** (two-sided exact sign test `p = 0.1516`; `median {a_on['median_final_tower_dist_blocks']:.2f}` vs `{a_off['median_final_tower_dist_blocks']:.2f}` blk; paired mean diff `{pr['paired_final_dist_mean_diff_blocks']:+.2f}` blk, exact $2^{{24}}$ two-sided sign-flip permutation on the mean difference **`p = {pr['paired_final_dist_permutation_p']:.4f}`** — directional hint only, not `p < 0.05`).",
-            "- **Metrics where `LeWM (SADL OFF)` outperformed `SADL ON` (full transparency):** `LeWM` achieved lower 1-step latent prediction MSE in both v1 (`0.0141` vs `0.0193`) and v2 (`0.0200` vs `0.0228`, `1.77×` vs `1.55×` gain over copy-last), higher linear Steve `(x, z)` pose R² in v2 (`0.394 / 0.424` vs `0.261 / 0.352`), higher Action-Swap AUROC in v1 (`0.980` vs `0.974`), slightly higher `D_θ` Spearman ρ (`0.9717` vs `0.9585` live grid; `0.660` vs `0.617` arbitrary headings), and higher BC arrival brake AUROC (`0.9467` vs `0.9320`). Higher pre-BN effective rank under SADL does **not** automatically translate into superior dynamics MSE or downstream control in these bounded arenas.",
+            f"- **Statistical verdict (`SADL v2` vs `LeWM v2`):** On binary parked success (`≤ 4.5` blk), the two arms tie (`{a_on['final_success_count']}/{a_on['n_trials']}` vs `{a_off['final_success_count']}/{a_off['n_trials']}`, discordant `{pr['mcnemar_sadl_only_wins']} vs {pr['mcnemar_lewm_only_wins']}`, exact McNemar **`p = {pr['mcnemar_exact_p']:.4f}`**). On continuous final proximity to the Gold Tower, `sadl_on_v2` finishes closer on **`{pr['paired_final_dist_sadl_closer_count']}/{a_on['n_trials']}` paired layouts** (two-sided exact sign test `p = {_sign_test_two_sided_p(pr['paired_final_dist_sadl_closer_count'], a_on['n_trials']):.4f}`; `median {a_on['median_final_tower_dist_blocks']:.2f}` vs `{a_off['median_final_tower_dist_blocks']:.2f}` blk; paired mean diff `{pr['paired_final_dist_mean_diff_blocks']:+.2f}` blk, exact $2^{{{a_on['n_trials']}}}$ two-sided sign-flip permutation on the mean difference **`p = {pr['paired_final_dist_permutation_p']:.4f}`** — directional hint only, not `p < 0.05`).",
+            f"- **Metrics where `LeWM (SADL OFF)` outperformed `SADL ON` (full transparency):** `LeWM` achieved lower 1-step latent prediction MSE in both v1 (`{off_s['rollout_mse']['k=1']:.4f}` vs `{on_s['rollout_mse']['k=1']:.4f}`) and v2 (`{v2_off['rollout_mse']['k=1']:.4f}` vs `{v2_on['rollout_mse']['k=1']:.4f}`), higher linear Steve `(x, z)` pose R² in v2 (`{v2_off['high_dof_probes_h']['steve_x']:.3f} / {v2_off['high_dof_probes_h']['steve_z']:.3f}` vs `{v2_on['high_dof_probes_h']['steve_x']:.3f} / {v2_on['high_dof_probes_h']['steve_z']:.3f}`), higher Action-Swap AUROC in v1 (`{off_s['action_swap_auroc']:.3f}` vs `{on_s['action_swap_auroc']:.3f}`), slightly higher `D_θ` Spearman ρ (`{vg['sadl_off_v2']['rho_geo_all']:.4f}` vs `{vg['sadl_on_v2']['rho_geo_all']:.4f}` live grid; `{v2_off['geodesic_spearman_overall']:.3f}` vs `{v2_on['geodesic_spearman_overall']:.3f}` arbitrary headings), and higher validation-split BC brake AUROC (`{pol_m['sadl_off_v2']['val_brake_auroc']:.4f}` vs `{pol_m['sadl_on_v2']['val_brake_auroc']:.4f}`). Higher pre-BN effective rank under SADL does **not** automatically translate into superior dynamics MSE or downstream control in these bounded arenas.",
             "",
-            "**B. 4-Controller Ablation (`n = 12` Paired Unseen Dynamic Layouts, `sadl_on_v2`):**",
+            "**B. 4-Controller Ablation (`n = 12` Independent Paired Layouts, `seed + 500`, `sadl_on_v2`):**",
             "",
             "| Controller Mode | Reached `≤ 4.5` blk | Final Parked `≤ 4.5` blk (Wilson 95% CI) | Median Min Dist (blk) | Median Final Dist (blk) | Early Latent Brake | Median Latency |",
             "|---|---:|---:|---:|---:|---:|---:|",
@@ -362,7 +366,7 @@ def generate_results(root: Path) -> Path:
             )
         lines += [
             "",
-            "- **Important ablation disclosures:** (1) Pure-visual `visual_search_360` (initial `d0 > 22` scan + up to 2× mid-episode stall scans, extending total ticks beyond the 170-tick navigation loop up to `291` ticks in the `n=12` ablation and up to `308` ticks in the `n=24` paired benchmark) was enabled **only** for `policy_brake` and `policy_no_brake`, not for `intact_direct` or `cem_cold`. (2) `intact_direct` and `cem_cold` had `D_θ` coast-braking enabled (clamped at `d_stop = 1.8`), causing false early aborts on `1/12` and `2/12` trials respectively. (3) Between the two BC modes, `policy_no_brake` **tied** `policy_brake` on success (`5/12`, `0%` overshoot) while achieving lower median final distance (`5.05` vs `6.70` blk)—the arrival brake saved steps (`5/12` early halts) without raising success rate.",
+            f"- **Important ablation disclosures:** (1) The `n=12` ablation uses an independent layout seed (`seed + 500`, not a subset of the `n=24` paired suite). (2) Pure-visual `visual_search_360` (initial `d0 > 22` scan + up to 2× mid-episode stall scans, extending total ticks beyond the 170-tick navigation loop up to `{max(t['steps_executed'] for a in ab.values() for t in a['trials'])}` ticks in `n=12` and up to `{max(t['steps_executed'] for a in pr['arms'].values() for t in a['trials'])}` ticks in `n=24`) was enabled **only** for `policy_brake` and `policy_no_brake`, not for `intact_direct` or `cem_cold`. (3) `intact_direct` and `cem_cold` had `D_θ` coast-braking enabled (clamped at `d_stop = 1.8`), causing false early aborts on `{sum(1 for t in ab['intact_direct']['trials'] if t['stopped_early_by_brake'])}/{ab['intact_direct']['n_trials']}` and `{sum(1 for t in ab['cem_cold']['trials'] if t['stopped_early_by_brake'])}/{ab['cem_cold']['n_trials']}` trials respectively. (4) Between the two BC modes, `policy_no_brake` **tied** `policy_brake` on success (`{ab['policy_no_brake']['final_success_count']}/{ab['policy_no_brake']['n_trials']}`, `0%` overshoot) while achieving lower median final distance (`{ab['policy_no_brake']['median_final_tower_dist_blocks']:.2f}` vs `{ab['policy_brake']['median_final_tower_dist_blocks']:.2f}` blk)—the arrival brake saved steps (`{sum(1 for t in ab['policy_brake']['trials'] if t['stopped_early_by_brake'])}/{ab['policy_brake']['n_trials']}` early halts) without raising success rate.",
             "- **Uncut Live Moving-Tower Showcase (tracked GIF: `data/demo_v2_moving_tower.gif`; local untracked full MP4: `outputs/v2_moving_tower_uncut.mp4`):** In one continuous zero-GPS take, `sadl_on_v2` (`policy_brake`) detours around the central pillar (corner `(0, 0)`) from `(-6.5, -5.5)` toward the Phase 1 tower (corner `(6, 6)` / center `(+7, +7)`; **Phase 1 `min = {p1_min:.2f}` blk, `final = {p1_fin:.2f}` blk** — narrowly missing the `4.5` blk zone). The script then teleports the Gold Tower live to the opposite corner `(-6, -6)` (center `(-5, -5)`, an in-support corner seen during training), swaps the pre-captured canonical goal PNG, and initiates a pure-visual `D_θ` 360° scan; Steve detours back around the central obsidian pillar and brakes in front of the moved tower (**Phase 2 `min = {p2_min:.2f}` blk, `final = {p2_fin:.2f}` blk, `stopped_in_zone = True`**).".format(
                 p1_min=mt["phase_1"]["min_tower_dist_blocks"],
                 p1_fin=mt["phase_1"]["final_tower_dist_blocks"],

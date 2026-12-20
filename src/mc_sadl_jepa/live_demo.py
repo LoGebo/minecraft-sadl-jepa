@@ -118,8 +118,14 @@ def load_sadl_export_model(
                     f"zju3dv/SADL commit mismatch: checkpoint trained on {expected_sha}, "
                     f"but local {sadl_repo_dir} is at {local_sha}."
                 )
-        except subprocess.CalledProcessError:
-            pass
+        except (subprocess.CalledProcessError, FileNotFoundError) as exc:
+            import warnings
+
+            warnings.warn(
+                f"Could not verify zju3dv/SADL commit SHA at {sadl_repo_dir} (expected {expected_sha}): {exc}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
     stats = ActionStats.load(exp / "action_stats.json")
 
     if device is None:
@@ -225,7 +231,7 @@ def render_hud_frame(
     latent_dist: Optional[float] = None,
     event_banner: str = "",
 ) -> np.ndarray:
-    """Render a clean 720x960 dark-mode frame ready for 1080x1920 reel compositing."""
+    """Render a clean 720x960 dark-mode frame with telemetry HUD."""
     w = 720
     top_h = 88
     main_h = 540

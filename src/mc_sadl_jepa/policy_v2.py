@@ -11,7 +11,6 @@ using ONLY the 270 training episodes (`seed=3072` episode-disjoint split):
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -21,6 +20,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from .diagnostics import auroc_mann_whitney
 from .dynamic_arena import minecraft_yaw_toward, wrap_angle_deg
 from .protocol import preprocess_pixels_uint8
 
@@ -76,14 +76,7 @@ def _compute_auroc(scores: np.ndarray, labels: np.ndarray) -> float:
     neg = scores[labels <= 0.5]
     if len(pos) == 0 or len(neg) == 0:
         return 0.5
-    # Exact rank-based Mann-Whitney U AUROC (no sklearn/scipy needed)
-    all_s = np.concatenate([pos, neg], axis=0)
-    order = np.argsort(all_s, kind="mergesort")
-    ranks = np.empty(len(all_s), dtype=np.float64)
-    ranks[order] = np.arange(1, len(all_s) + 1, dtype=np.float64)
-    r_pos = ranks[: len(pos)].sum()
-    u = r_pos - len(pos) * (len(pos) + 1) / 2.0
-    return round(float(u / (len(pos) * len(neg))), 4)
+    return round(float(auroc_mann_whitney(neg, pos)), 4)
 
 
 def train_latent_policy_from_h5(
@@ -182,6 +175,11 @@ def train_latent_policy_from_h5(
                             brk_hg.append(hg)
                             brk_y.append(is_arr)
 
+            if not nav_y or not brk_y:
+                raise ValueError(
+                    f"Split has insufficient A*/Approach navigation or brake samples "
+                    f"(nav={len(nav_y)}, brk={len(brk_y)}, episodes={len(eps)})."
+                )
             return {
                 "nav_h0": np.stack(nav_h0).astype(np.float32),
                 "nav_h1": np.stack(nav_h1).astype(np.float32),

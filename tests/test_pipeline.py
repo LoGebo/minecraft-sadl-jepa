@@ -6,7 +6,6 @@ import asyncio
 from pathlib import Path
 
 import numpy as np
-import pytest
 
 from mc_sadl_jepa.collect import collect_dataset
 from mc_sadl_jepa.diagnostics import (

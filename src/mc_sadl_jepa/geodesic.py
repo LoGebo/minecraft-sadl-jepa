@@ -4,9 +4,8 @@ zero-GPS training-split brake calibration, and held-out A* Spearman correlation 
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 import torch
@@ -107,7 +106,7 @@ def train_geodesic_head(
     ep_policy_types_train: List[int],
     ep_tower_centers_train: List[Tuple[float, float]],
     frameskip: int = 2,
-    steps: int = 2500,
+    steps: int = 3000,
     batch_size: int = 512,
     lr: float = 1e-3,
     seed: int = 3072,

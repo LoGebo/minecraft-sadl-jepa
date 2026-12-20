@@ -8,10 +8,11 @@ PLUS eval-only per-episode metadata (`tower_pos`, `pillars`, `lighting`, `policy
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import h5py
 import numpy as np
@@ -246,6 +247,33 @@ async def collect_dynamic_v2_dataset(
     report = validate_sadl_hdf5(output_h5, expected_img_size=img_size)
     report["arena_version"] = "dynamic_v2_obstacles_moving_tower_lighting"
     report["use_mock"] = use_mock
+
+    # Compute reproducible v2 dataset provenance & displacement audit directly into the report
+    h_sha = hashlib.sha256()
+    with open(output_h5, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h_sha.update(chunk)
+    with h5py.File(output_h5, "r") as hf:
+        ep_len = hf["ep_len"][:]
+        ep_off = hf["ep_offset"][:]
+        st_all = hf["state"][:]
+        disps = [
+            float(np.hypot(st_all[o : o + l, 0] - st_all[o, 0], st_all[o : o + l, 2] - st_all[o, 2]).max())
+            for o, l in zip(ep_off, ep_len)
+        ]
+        n_pil = hf["num_pillars"][:] if "num_pillars" in hf else np.array([], dtype=np.int64)
+        l_tks = hf["lighting_tick"][:] if "lighting_tick" in hf else np.array([], dtype=np.int64)
+        p_ty = hf["policy_type"][:] if "policy_type" in hf else np.array([], dtype=np.int64)
+    report["v2_audit"] = {
+        "sha256": h_sha.hexdigest(),
+        "frozen_episodes_lt_0_5_blk": int(sum(1 for d in disps if d < 0.5)),
+        "min_disp_blk": round(float(min(disps)) if disps else 0.0, 2),
+        "median_disp_blk": round(float(np.median(disps)) if disps else 0.0, 2),
+        "pillar_counts_1_2_3": [int((n_pil == k).sum()) for k in (1, 2, 3)],
+        "lighting_counts_1k_6k_12k": [int((l_tks == tk).sum()) for tk in (1000, 6000, 12000)],
+        "policy_counts_0_1_2": [int((p_ty == pt).sum()) for pt in (0, 1, 2)],
+    }
+
     rep_path = Path(output_h5).with_suffix(".report.json")
     rep_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"[collect_v2] Validated dynamic v2 HDF5 saved: {output_h5} ({report['size_mb']} MiB)")

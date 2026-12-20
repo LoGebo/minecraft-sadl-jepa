@@ -89,7 +89,7 @@ async def run_suite(
         trials = []
         for t_idx, sp in enumerate(portal_spawns):
             print(f"\n[demo] Running portal_goal trial {t_idx + 1}/3 (INTACT Direct)...")
-            mp4 = out_dir / (f"live_portal_goal.mp4" if t_idx == 0 else f"live_portal_goal_t{t_idx + 1}.mp4")
+            mp4 = out_dir / ("live_portal_goal.mp4" if t_idx == 0 else f"live_portal_goal_t{t_idx + 1}.mp4")
             res = await run_live_goal_demo(
                 export_dir=export_dir,
                 sadl_repo_dir=sadl_repo,
@@ -122,7 +122,7 @@ async def run_suite(
         trials = []
         for t_idx, sp in enumerate(portal_spawns):
             print(f"\n[demo] Running portal_random_baseline trial {t_idx + 1}/3 (matched start pose)...")
-            mp4 = out_dir / (f"live_portal_random_baseline.mp4" if t_idx == 0 else f"live_portal_random_baseline_t{t_idx + 1}.mp4")
+            mp4 = out_dir / ("live_portal_random_baseline.mp4" if t_idx == 0 else f"live_portal_random_baseline_t{t_idx + 1}.mp4")
             res = await run_live_goal_demo(
                 export_dir=export_dir,
                 sadl_repo_dir=sadl_repo,

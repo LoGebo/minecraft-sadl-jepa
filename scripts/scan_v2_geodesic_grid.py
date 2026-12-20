@@ -165,12 +165,19 @@ async def main() -> None:
     fig.savefig(out_png, facecolor=BG)
     plt.close(fig)
 
+    euclid_np = np.hypot(pts_np[:, 0] - gx, pts_np[:, 1] - gz)
+    euclid_baseline = {
+        "rho_all": spearman_rank_corr(euclid_np, true_np),
+        "rho_occ": spearman_rank_corr(euclid_np[occ_mask], true_np[occ_mask]),
+    }
+
     out_json = root / "data" / "logs" / "v2_geodesic_grid_scan.json"
     out_json.write_text(
         json.dumps(
             {
                 "grid_cells": int(len(frames_np)),
                 "occluded_cells": int(occ_mask.sum()),
+                "euclidean_gps_baseline": euclid_baseline,
                 "sadl_on_v2": {k: v for k, v in results["sadl_on_v2"].items() if not isinstance(v, np.ndarray)},
                 "sadl_off_v2": {k: v for k, v in results["sadl_off_v2"].items() if not isinstance(v, np.ndarray)},
             },

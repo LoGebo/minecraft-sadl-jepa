@@ -13,7 +13,8 @@ import json
 import math
 from collections import deque
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
+import warnings
 
 import h5py
 import imageio.v2 as imageio
@@ -71,20 +72,24 @@ def _generate_unseen_test_suite(
     n_trials: int,
     seed: int,
     forbidden_towers: List[Tuple[int, int]],
+    layout_id_base: int = 10000,
 ) -> List[Tuple[DynamicLayout, Tuple[float, float, float, float, float]]]:
     rng = np.random.default_rng(seed)
     suite = []
+    fallback_count = 0
     for i in range(n_trials):
+        lid = layout_id_base + i
         try:
             layout = sample_dynamic_layout(
-                layout_id=10000 + i,
+                layout_id=lid,
                 rng=rng,
                 num_pillars=1 + (i % 3),
                 forbidden_towers=forbidden_towers,
                 min_forbidden_dist=2.5,
             )
         except RuntimeError:
-            layout = sample_dynamic_layout(layout_id=10000 + i, rng=rng, num_pillars=1 + (i % 3))
+            fallback_count += 1
+            layout = sample_dynamic_layout(layout_id=lid, rng=rng, num_pillars=1 + (i % 3))
         spawn = sample_valid_spawn(
             layout,
             rng=rng,
@@ -93,6 +98,14 @@ def _generate_unseen_test_suite(
             in_fov_prob=0.75,
         )
         suite.append((layout, spawn))
+    if fallback_count > 0:
+        warnings.warn(
+            f"Tower exclusion min_forbidden_dist=2.5 was unsatisfiable for {fallback_count}/{n_trials} "
+            "layouts given dense training tower coverage; fell back to unrestricted tower corners "
+            "(novel pillar/lighting/spawn combinations).",
+            RuntimeWarning,
+            stacklevel=2,
+        )
     return suite
 
 
@@ -431,7 +444,12 @@ async def main_async(args: argparse.Namespace) -> None:
             }
 
         if args.mode in ("ablations", "all"):
-            suite_ab = _generate_unseen_test_suite(min(12, args.n_trials), seed=args.seed + 500, forbidden_towers=train_towers)
+            suite_ab = _generate_unseen_test_suite(
+                min(12, args.n_trials),
+                seed=args.seed + 500,
+                forbidden_towers=train_towers,
+                layout_id_base=20000,
+            )
             model, _, stats, dev = load_sadl_export_model(exp_root / "sadl_on_v2", sadl_repo, device=device)
             head, brake_cfg = load_geodesic_checkpoint(exp_root / "sadl_on_v2" / "geodesic_head.pt", device=dev)
             pi_head, pi_metrics = load_policy_checkpoint(exp_root / "sadl_on_v2" / "policy_head.pt", device=dev)

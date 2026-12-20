@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Render 3Blue1Brown-inspired 1080x1920 dark-mode reel visuals strictly from verified logs.
+"""Render v1 1080x1920 dark-mode diagnostic figures and animations from verified logs.
 
-Inputs (downloaded from Colab Google Drive `exports/`):
-  - `exports/sadl_on/history.json`, `exports/sadl_off/history.json`, `exports/naive_no_reg/history.json`
-  - `exports/sadl_on/manim_pca_3d.json`, `exports/sadl_off/manim_pca_3d.json`
-  - `exports/all_arms_summary.json`
+Inputs (from `exports/` or `data/logs/`):
+  - `sadl_on/history.json`, `sadl_off/history.json`, `naive_no_reg/history.json`
+  - `sadl_on/manim_pca_3d.json`, `sadl_off/manim_pca_3d.json`
+  - `all_arms_summary.json`
 
-Outputs (1080x1920, 30fps, H.264 CRF 12, respecting IG/TikTok safe zones y=230..1440, x=60..850):
+Outputs (1080x1920, 30fps, H.264 CRF 12):
   - `outputs/anim_batchnorm_lie.mp4`  — Animated curve reveal of h (pre-BN) vs z (post-BN) effective rank
   - `outputs/anim_latent_map_3d.mp4`  — Rotating 3D latent arena manifold colored by ground-truth Minecraft (x, z)
   - `outputs/scoreboard_verified.png` — Clean dark-mode summary card of verified numbers only
@@ -25,7 +25,6 @@ import imageio_ffmpeg
 import matplotlib
 
 matplotlib.use("Agg")
-import imageio_ffmpeg
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -241,7 +240,6 @@ def render_verified_scoreboard(export_root: Path, output_png: Path, stress_json:
         s = summary[arm]
         st = st_arms.get(arm, {})
         col = GREEN if arm == "sadl_on" else (RED if arm == "sadl_off" else SLATE)
-        p = st.get("probe_z_post_bn") or s["linear_probe_r2"]
         ph = st.get("probe_h_pre_bn") or s.get("linear_probe_r2_h_pre_bn", {})
         rk_h = st.get("eff_rank_h", s["val_eff_rank_h"])
         rk_z = st.get("eff_rank_z", s["val_eff_rank_z"])
@@ -283,7 +281,7 @@ def render_verified_scoreboard(export_root: Path, output_png: Path, stress_json:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Render 1080x1920 reel animations from Colab exports or data/logs")
+    parser = argparse.ArgumentParser(description="Render v1 1080x1920 dark-mode diagnostic figures and animations")
     parser.add_argument("--exports", default="exports")
     parser.add_argument("--logs", default="data/logs")
     parser.add_argument("--out", default="outputs")

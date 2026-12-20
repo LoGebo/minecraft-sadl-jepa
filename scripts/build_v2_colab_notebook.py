@@ -18,7 +18,7 @@ def _code(text: str) -> dict:
 CELL_0_MD = """
 # Minecraft 3D Dynamic v2 × Official `zju3dv/SADL` (`LeWM + SADL + INTACT + Geodesic D_θ`)
 
-Single-GPU **NVIDIA A100-40GB** notebook pinned to official [`zju3dv/SADL`](https://github.com/zju3dv/SADL) commit `dc19e23622091251d84ce31cf69b6f8c9e5c493c`.
+Single-GPU **NVIDIA A100 (40GB / 80GB)** notebook pinned to official [`zju3dv/SADL`](https://github.com/zju3dv/SADL) commit `dc19e23622091251d84ce31cf69b6f8c9e5c493c`.
 
 Trains **2 budget-matched arms (`3,000` steps each, global batch `256`, seed `3072`)** on `minecraft_dynamic_v2.h5` (randomized 1–3 obsidian pillars + moving Gold Tower + 3 lighting levels, strict `270 train / 30 val` episode split):
 1. `sadl_on_v2` (`SIGReg=0.02`, `SADL=0.01`, `INTACT`)
@@ -398,7 +398,7 @@ def train_arm_v2(arm_name: str, use_sigreg: bool, use_sadl: bool, max_steps: int
     torch.save(model.state_dict(), arm_dir / "weights.pt")
     (arm_dir / "action_stats.json").write_text(json.dumps(ACTION_STATS_DICT, indent=2))
     (arm_dir / "history.json").write_text(json.dumps(history, indent=2))
-    (arm_dir / "config.json").write_text(json.dumps({**MODEL_CFG, "arm": arm_name, "batch_size": BATCH_SIZE, "seed": SEED, "total_steps": max_steps}, indent=2))
+    (arm_dir / "config.json").write_text(json.dumps({**MODEL_CFG, "arm": arm_name, "batch_size": BATCH_SIZE, "seed": SEED, "total_steps": max_steps, "gpu_name": gpu_name}, indent=2))
     print(f"[SAVED] {arm_dir}")
     torch.cuda.empty_cache()
     return model, history
@@ -408,7 +408,10 @@ model_sadl_off, hist_off = train_arm_v2("sadl_off_v2", use_sigreg=True, use_sadl
 """
 
 CELL_4_EVAL_GEODESIC = """
-# === CELL 4: Train Geodesic Heads D_theta + High-DOF Probes + Correlation Rank + Hero Heatmap ===
+# === CELL 4: Optional Quick Colab Geodesic Head + Probes Check ===
+# Note: The canonical offline rank, high-DOF probe, and geodesic head evaluation
+# (matching the full `data/logs/v2_all_arms_summary.json` schema consumed by
+# `scripts/generate_results_md.py`) is executed via `scripts/run_v2_offline_eval.py`.
 import heapq, math
 import torch.nn as nn
 import torch.nn.functional as F

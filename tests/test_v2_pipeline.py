@@ -20,7 +20,6 @@ from mc_sadl_jepa.dynamic_arena import (
     sample_valid_spawn,
 )
 from mc_sadl_jepa.geodesic import (
-    GeodesicDistanceHead,
     calibrate_latent_brake_from_train,
     compute_correlation_effective_rank,
     load_geodesic_checkpoint,
